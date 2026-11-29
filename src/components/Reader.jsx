@@ -5,6 +5,7 @@ import { useReadingTracker } from '../tracker';
 import { showNotification } from '../reminders';
 import { Icon, Sheet, Switch, back, hashParam, toast } from './ui';
 import { NoteSheet, NoteCard, BookmarkRow } from './Notes';
+import { FlipBook } from './FlipBook';
 
 // space kept above a page when jumping to it: just below the floating top bar
 const topGap = () => (document.querySelector('.reader .top-bar')?.getBoundingClientRect().bottom ?? 74) + 10;
@@ -13,7 +14,7 @@ const MAX_FIT_WIDTH = 920;
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const clampZoom = (z) => Math.min(3, Math.max(0.5, z));
 
-const DEFAULT_PREFS = { zoom: 1, theme: 'light', clock: true, fit: 'width', spread: 1 };
+const DEFAULT_PREFS = { zoom: 1, theme: 'light', clock: true, fit: 'width', spread: 1, mode: 'scroll' }; // mode: scroll | flip
 const loadPrefs = () => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('reader-prefs') || '{}') }; } catch { return { ...DEFAULT_PREFS }; } };
 const canFullscreen = () => typeof document !== 'undefined' && !!document.fullscreenEnabled;
 const canLock = () => canFullscreen() && typeof screen !== 'undefined' && !!screen.orientation?.lock;
@@ -39,6 +40,8 @@ export default function Reader({ bookId }) {
   const [goto, setGoto] = useState(null);
   const [pinch, setPinch] = useState(null);
   const [timer, setTimer] = useState(null); // { target: ms of active reading, base: activeMs when started }
+  const [flipSpread, setFlipSpread] = useState(false);
+  const flipRef = useRef();
 
   const scrollRef = useRef();
   const pagesRef = useRef();
@@ -100,7 +103,7 @@ export default function Reader({ bookId }) {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [doc]); // eslint-disable-line
+  }, [doc, prefs.mode]); // eslint-disable-line
 
   // two pages side by side only when there's room for both at a readable size
   const cols = prefs.spread === 2 && width >= 560 ? 2 : 1;
@@ -162,7 +165,7 @@ export default function Reader({ bookId }) {
       sc.scrollLeft = a.x * sc.scrollWidth;
       anchorRef.current = null;
     }
-  }, [doc, scale, width, cols]);
+  }, [doc, scale, width, cols, prefs.mode]);
 
   const setZoom = (z) => {
     captureAnchor();
@@ -175,6 +178,13 @@ export default function Reader({ bookId }) {
   };
   const setTheme = (theme) => setPrefs((p) => { const n = { ...p, theme }; savePrefs(n); return n; });
   const setPref = (patch) => { captureAnchor(); setPrefs((p) => { const n = { ...p, ...patch }; savePrefs(n); return n; }); };
+  const setMode = (mode) => {
+    if (mode === prefs.mode) return;
+    restoredRef.current = false; // the scroll view re-opens at the current page
+    anchorRef.current = null;
+    setPref({ mode });
+  };
+  const flipTo = useCallback((n) => { pageRef.current = n; setPage(n); }, []);
 
   // ---- full screen & rotation lock (Android Chrome; hidden where unsupported) ----
   useEffect(() => {
@@ -210,7 +220,7 @@ export default function Reader({ bookId }) {
     }, { root: scrollRef.current, rootMargin: '150% 50%' });
     [...pageEls()].forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [doc]); // eslint-disable-line
+  }, [doc, prefs.mode]); // eslint-disable-line
 
   // ---- current page from scroll ----
   useEffect(() => {
@@ -242,9 +252,10 @@ export default function Reader({ bookId }) {
       sc.removeEventListener('scroll', on);
       ['wheel', 'touchmove', 'keydown'].forEach((e) => sc.removeEventListener(e, touched));
     };
-  }, [doc, pageAt, panel]);
+  }, [doc, pageAt, panel, prefs.mode]);
 
   const scrollToPage = useCallback((n, smooth = false) => {
+    if (prefsRef.current.mode === 'flip') { pageRef.current = n; setPage(n); return; } // book mode: jump straight there
     const el = pageEls()[n - 1];
     if (!el) return;
     scrollRef.current.scrollTo({ top: targetTop(el), behavior: smooth ? 'smooth' : 'auto' });
@@ -258,6 +269,10 @@ export default function Reader({ bookId }) {
     const k = (e) => {
       if (e.target?.closest?.('input, textarea, select') || panel || noteDraft) return;
       const n = pageRef.current, total = doc?.numPages || 1;
+      if (prefs.mode === 'flip' && flipRef.current) {
+        if (['ArrowRight', 'PageDown', 'ArrowDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); flipRef.current.flip(1); return; }
+        if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); flipRef.current.flip(-1); return; }
+      }
       if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); scrollToPage(Math.min(total, n + cols)); }
       else if (['ArrowLeft', 'PageUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); scrollToPage(Math.max(1, n - cols)); }
       else if (e.key === 'Home' && e.ctrlKey) scrollToPage(1);
@@ -307,7 +322,7 @@ export default function Reader({ bookId }) {
       sc.removeEventListener('wheel', wheel); sc.removeEventListener('touchstart', ts);
       sc.removeEventListener('touchmove', tm); sc.removeEventListener('touchend', te); sc.removeEventListener('touchcancel', te);
     };
-  }, [doc]); // eslint-disable-line
+  }, [doc, prefs.mode]); // eslint-disable-line
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
@@ -322,6 +337,17 @@ export default function Reader({ bookId }) {
     document.addEventListener('selectionchange', on);
     return () => document.removeEventListener('selectionchange', on);
   }, []);
+
+  // book mode: both pages of an open spread are being read
+  const flip = prefs.mode === 'flip';
+  const total0 = doc?.numPages || book?.totalPages || 1;
+  const viewFirst = flip && flipSpread ? page - ((page - 1) % 2) : page;
+  const step = flip ? (flipSpread ? 2 : 1) : cols;
+  useEffect(() => {
+    if (!flip) return;
+    shownRef.current = flipSpread ? [viewFirst, viewFirst + 1].filter((n) => n <= total0) : [page];
+    if (!shownRef.current.includes(pageRef.current)) shownRef.current.push(pageRef.current);
+  }, [flip, flipSpread, page, viewFirst, total0]);
 
   // ---- bookmarks ----
   const bookmarked = marks?.bookmarks.find((b) => b.page === page);
@@ -340,7 +366,7 @@ export default function Reader({ bookId }) {
   if (error) return <div className="reader center-msg"><p>{error}</p><button className="btn" onClick={() => back()}>Go back</button></div>;
 
   const total = doc?.numPages || book?.totalPages || 1;
-  const lastShown = Math.min(total, page + cols - 1);
+  const lastShown = Math.min(total, viewFirst + step - 1);
   const pct = Math.round((lastShown / total) * 100);
   const pagesRect = pinch && pagesRef.current?.getBoundingClientRect();
   const pagesStyle = pinch && pagesRect ? { transform: `scale(${pinch.ratio})`, transformOrigin: `${pinch.ox - pagesRect.left}px ${pinch.oy - pagesRect.top}px` } : undefined;
@@ -361,6 +387,11 @@ export default function Reader({ bookId }) {
         <button className="icon-btn" onClick={() => setPanel('display')} aria-label="Display settings"><Icon name="sun" /></button>
       </header>
 
+      {flip ? (
+        doc && baseSize
+          ? <FlipBook ref={flipRef} doc={doc} base={baseSize} page={page} total={total} onPage={flipTo} onLayout={setFlipSpread} onCenterTap={() => setChrome((c) => !c)} />
+          : <div className="center-msg"><div className="spinner" /></div>
+      ) : (
       <div className="reader-scroll" ref={scrollRef}
         onClick={(e) => { if (!document.getSelection()?.toString() && !e.target.closest('a, button')) setChrome((c) => !c); }}>
         {!doc && <div className="center-msg"><div className="spinner" /></div>}
@@ -373,6 +404,7 @@ export default function Reader({ bookId }) {
           </div>
         )}
       </div>
+      )}
 
       {selection && (
         <button className="floating-pill selection-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => {
@@ -395,15 +427,22 @@ export default function Reader({ bookId }) {
             <span>/ {total}</span>
           </form>
         ) : (
-          <button className="page-count" onClick={() => setGoto(String(page))} title="Go to page">{lastShown > page ? `${page}–${lastShown}` : page} <span className="muted">/ {total}</span></button>
+          <button className="page-count" onClick={() => setGoto(String(page))} title="Go to page">{lastShown > viewFirst ? `${viewFirst}–${lastShown}` : viewFirst} <span className="muted">/ {total}</span></button>
         )}
         <input className="slider" type="range" min="1" max={total} value={page} aria-label="Page"
           onChange={(e) => scrollToPage(Number(e.target.value))} style={{ '--pct': ((page - 1) / Math.max(1, total - 1)) * 100 + '%' }} />
+        {flip ? (
+          <div className="zoom-ctl flip-ctl">
+            <button className="icon-btn sm" onClick={() => flipRef.current?.flip(-1)} aria-label="Previous page"><Icon name="back" size={18} /></button>
+            <button className="icon-btn sm" onClick={() => flipRef.current?.flip(1)} aria-label="Next page"><Icon name="chevron" size={18} /></button>
+          </div>
+        ) : (
         <div className="zoom-ctl">
           <button className="icon-btn sm" onClick={() => stepZoom(-1)} aria-label="Zoom out"><Icon name="zoomOut" size={18} /></button>
           <button className="zoom-val" onClick={() => setZoom(1)} title="Fit width">{Math.round(prefs.zoom * 100)}%</button>
           <button className="icon-btn sm" onClick={() => stepZoom(1)} aria-label="Zoom in"><Icon name="zoomIn" size={18} /></button>
         </div>
+        )}
       </footer>
 
       <Sheet open={panel === 'timer'} onClose={() => setPanel(null)} title="Reading timer">
@@ -427,6 +466,16 @@ export default function Reader({ bookId }) {
           </div>
 
           <div className="disp-row">
+            <span className="disp-label">Reading</span>
+            <div className="seg sm">
+              <button className={!flip ? 'on' : ''} onClick={() => setMode('scroll')}><Icon name="list" size={15} /> Scroll</button>
+              <button className={flip ? 'on' : ''} onClick={() => setMode('flip')}><Icon name="book" size={15} /> Book <em className="beta">beta</em></button>
+            </div>
+          </div>
+          {flip ? (
+            <p className="muted small" style={{ margin: '-4px 0 0' }}>Tap the right or left edge to turn the page, or drag it with your finger. Turn your device sideways for an open book with two pages.</p>
+          ) : (<>
+          <div className="disp-row">
             <span className="disp-label">Fit</span>
             <div className="seg sm">
               <button className={prefs.fit === 'width' ? 'on' : ''} onClick={() => setPref({ fit: 'width', zoom: 1 })}><Icon name="fit" size={15} /> Width</button>
@@ -448,6 +497,7 @@ export default function Reader({ bookId }) {
             <button className="btn" onClick={() => stepZoom(1)} aria-label="Zoom in"><Icon name="zoomIn" size={18} /></button>
             <button className="btn" onClick={() => setZoom(1)}>Reset</button>
           </div>
+          </>)}
 
           <div className="set-row">
             <div><b>Reading clock</b><small>Session time next to the title. A running timer always shows.</small></div>
