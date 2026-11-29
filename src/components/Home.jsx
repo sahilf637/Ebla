@@ -37,7 +37,7 @@ export default function Home({ onAdd }) {
           <small>{greeting()}</small>
           <b>{name || 'Reader'} {s.streak > 0 && <span title={`${s.streak}-day streak`}>· 🔥 {s.streak}</span>}</b>
         </div>
-        <button className="icon-btn" onClick={() => go('reminders')} aria-label="Reminders">
+        <button className="icon-btn" data-tour="bell" onClick={() => go('reminders')} aria-label="Reminders">
           <Icon name="bell" size={20} />
           {reminders.some((r) => r.enabled) && <i className="dot" />}
         </button>
@@ -47,14 +47,14 @@ export default function Home({ onAdd }) {
       <h1 className="home-title">Read &amp; <em>grow</em></h1>
 
       {!books.length ? (
-        <div className="card empty">
+        <div className="card empty" data-tour="home-main">
           <img className="pixel nook" src={NOOK_URL} alt="" />
           <h2>Your shelf is empty</h2>
           <p>Add a PDF — a book, a research paper or today's newspaper. Reading time, pages and streaks are tracked automatically.</p>
           <button className="btn primary" onClick={() => onAdd()}><Icon name="upload" size={18} /> Add your first PDF</button>
         </div>
       ) : hero ? (
-        <button className="hero" onClick={() => openItem(hero)}>
+        <button className="hero" data-tour="home-main" onClick={() => openItem(hero)}>
           <div className="hero-top">
             <span className="hero-label">Continue reading</span>
             <span className="hero-go"><Icon name="arrow" size={20} /></span>
@@ -70,12 +70,12 @@ export default function Home({ onAdd }) {
           </div>
           <div className="hero-foot">
             <Progress value={progressOf(hero)} />
-            <small>{Math.round(progressOf(hero) * 100)}%{timeLeftMs(hero, sessions, minMs) ? ` · ${fmtDuration(timeLeftMs(hero, sessions, minMs))} left` : ''}</small>
+            <small>{Math.round(progressOf(hero) * 100)}%{timeLeftMs(hero, sessions, minMs, s.pagesPerHour || 30) ? ` · ${fmtDuration(timeLeftMs(hero, sessions, minMs, s.pagesPerHour || 30))} left` : ''}</small>
             <span className="play-btn"><Icon name="play" size={20} fill stroke={0} /></span>
           </div>
         </button>
       ) : (
-        <button className="hero" onClick={() => go('library/books')}>
+        <button className="hero" data-tour="home-main" onClick={() => go('library/books')}>
           <div className="hero-top"><span className="hero-label">Nothing in progress</span><span className="hero-go"><Icon name="arrow" size={20} /></span></div>
           <div className="hero-body"><div className="hero-info"><h3>Pick your next read</h3><span className="muted">Open your library and start something from Want to Read.</span></div></div>
         </button>

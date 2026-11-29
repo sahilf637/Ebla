@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useDB, getAll, getSettings, KINDS } from '../db';
-import { computeStats, activitySeries, monthlyRecaps, fmtDuration, mixByKind, startOfDay } from '../stats';
+import { computeStats, activitySeries, monthlyRecaps, fmtDuration, mixByKind, startOfDay, yearPace, libraryStats, peakWindow, SESSION_BINS } from '../stats';
 import { BarChart, Heatmap, Ring } from './charts';
-import { Cover, Icon, go } from './ui';
+import { Cover, Icon, go, fmtDate } from './ui';
 
 const MONTHS = 'January February March April May June July August September October November December'.split(' ');
 
@@ -23,17 +23,27 @@ export default function Stats() {
   const all = computeStats(data.sessions, data.books, settings); // goals & streaks always count everything
   const s = computeStats(sessions, books, settings);
   const series = activitySeries(s.daily, period, offset, metric);
+  const prevSeries = activitySeries(s.daily, period, offset - 1, metric);
+  const delta = prevSeries.total > 0 ? (series.total - prevSeries.total) / prevSeries.total : null;
   const recaps = monthlyRecaps(sessions, books, year, settings.minPageSeconds * 1000);
   const fmt = metric === 'minutes' ? (v) => (v >= 120 ? `${Math.round(v / 6) / 10}h` : `${Math.round(v)}m`) : (v) => String(Math.round(v));
   const todayMin = Math.round(all.todayMs / 60000);
-  const finished = books.filter((b) => b.status === 'finished').length;
+  const lib = libraryStats(books);
+  const pace = yearPace(all.finishedThisYear, settings.goalBooksYear);
   const hourPoints = s.hours.map((ms, h) => ({ key: h % 6 === 0 ? `${h}:00` : '', full: `${h}:00 – ${h + 1}:00`, value: Math.round(ms / 60000) }));
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const weekdayPoints = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ key: dayNames[d], full: dayNames[d], value: Math.round(s.weekdays[d] / 60000) }));
-  const peakHour = s.hours.indexOf(Math.max(...s.hours));
+  const bestDay = s.weekdays.some((v) => v > 0) ? ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][s.weekdays.indexOf(Math.max(...s.weekdays))] : null;
+  const peak = peakWindow(s.hours);
+  const binPoints = SESSION_BINS.map((b, i) => ({ key: b.label, full: `${b.label} sessions`, value: s.sessionBins[i] }));
+  const timedSessions = s.sessionBins.reduce((a, b) => a + b, 0);
+  const deepShare = timedSessions ? (s.sessionBins[2] + s.sessionBins[3] + s.sessionBins[4]) / timedSessions : null;
   const mix = mixByKind(data.sessions, data.books, startOfDay(Date.now()) - 29 * 86400000);
   const mixTotal = mix.book + mix.paper + mix.news;
   const noun = kind === 'all' ? 'items' : KINDS.find((k) => k.id === kind).plural.toLowerCase();
+  const periodWord = { week: 'week', month: 'month', year: 'year' }[period];
+  const yearTotals = recaps.reduce((a, m) => ({ ms: a.ms + m.ms, pages: a.pages + m.pages, days: a.days + m.days, finished: a.finished + m.finished.length }), { ms: 0, pages: 0, days: 0, finished: 0 });
+  const paceText = pace.status === 'done' ? 'Goal reached 🎉' : pace.diff === 0 ? 'Right on track' : pace.diff > 0 ? `${pace.diff} ahead of schedule` : `${-pace.diff} behind schedule`;
 
   return (
     <div className="page">
@@ -42,17 +52,28 @@ export default function Stats() {
       <div className="goal-row">
         <button className="goal-card" onClick={() => go('settings')}>
           <Ring value={all.finishedThisYear} max={settings.goalBooksYear}><Icon name="target" size={18} /></Ring>
-          <div><b>{all.finishedThisYear} / {settings.goalBooksYear}</b><span>books in {new Date().getFullYear()}</span></div>
+          <div>
+            <b>{all.finishedThisYear} / {settings.goalBooksYear}</b><span>books in {new Date().getFullYear()}</span>
+            <small className={'pace ' + pace.status}>{paceText}</small>
+          </div>
         </button>
         <button className="goal-card" onClick={() => go('settings')}>
           <Ring value={todayMin} max={settings.goalMinutesDay}><Icon name="clock" size={18} /></Ring>
-          <div><b>{todayMin} / {settings.goalMinutesDay} min</b><span>read today</span></div>
+          <div>
+            <b>{todayMin} / {settings.goalMinutesDay} min</b><span>read today</span>
+            <small className={'pace ' + (todayMin >= settings.goalMinutesDay ? 'done' : 'ahead')}>{todayMin >= settings.goalMinutesDay ? 'Done for today ✓' : `${settings.goalMinutesDay - todayMin} min to go`}</small>
+          </div>
         </button>
       </div>
       <div className="streak-card">
         <div><b>🔥 {all.streak}</b><small>day streak</small></div>
-        <div><b>{all.longestStreak}</b><small>longest streak</small></div>
-        <div><b>{all.daysRead}</b><small>days read</small></div>
+        <div><b>{all.longestStreak}</b><small>best streak</small></div>
+        <div className="week-goal" title="Days you hit your daily minutes goal, last 7 days">
+          <span className="week-dots">
+            {all.lastWeek.map((d, i) => <i key={d.key} className={(d.met ? 'met' : d.ms > 0 ? 'some' : '') + (i === 6 ? ' today' : '')} title={`${new Date(d.t).toLocaleDateString(undefined, { weekday: 'long' })}: ${Math.round(d.ms / 60000)} min`}>{'SMTWTFS'[new Date(d.t).getDay()]}</i>)}
+          </span>
+          <small>goal met {all.goalDaysWeek}/7 days</small>
+        </div>
       </div>
 
       <div className="chips" role="radiogroup" aria-label="Show stats for">
@@ -64,7 +85,7 @@ export default function Stats() {
       </div>
 
       <div className="tabs">
-        {[['activity', 'Activity'], ['habits', 'Habits'], ['recaps', 'Recaps']].map(([id, l]) => (
+        {[['activity', 'Activity'], ['habits', 'Habits'], ['recaps', 'Year']].map(([id, l]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>
         ))}
       </div>
@@ -73,7 +94,13 @@ export default function Stats() {
         <>
           <section className="card">
             <div className="card-head">
-              <div className="hero-num"><b>{metric === 'minutes' ? fmtDuration(series.total * 60000) : series.total}</b><span>{metric === 'minutes' ? 'read' : 'pages'}</span></div>
+              <div>
+                <div className="hero-num"><b>{metric === 'minutes' ? fmtDuration(series.total * 60000) : series.total}</b><span>{metric === 'minutes' ? 'read' : 'pages'}</span></div>
+                {delta !== null && Math.abs(delta) >= 0.01 && (
+                  <span className={'delta ' + (delta > 0 ? 'up' : 'down')}>{delta > 0 ? '▲' : '▼'} {Math.round(Math.abs(delta) * 100)}% vs previous {periodWord}</span>
+                )}
+                {delta === null && series.total > 0 && <span className="delta up">First reading this {periodWord} on record</span>}
+              </div>
               <div className="seg sm">
                 <button className={metric === 'minutes' ? 'on' : ''} onClick={() => setMetric('minutes')}>Time</button>
                 <button className={metric === 'pages' ? 'on' : ''} onClick={() => setMetric('pages')}>Pages</button>
@@ -114,14 +141,27 @@ export default function Stats() {
             </section>
           )}
 
-          <div className="tiles" style={{ marginTop: 12 }}>
-            <div className="tile"><small>In library</small><b>{books.length}</b><em>{noun}</em></div>
-            <div className="tile"><small>Finished</small><b>{finished}</b><em>{books.filter((b) => b.status === 'reading').length} in progress</em></div>
-            <div className="tile"><small>Pages read</small><b>{s.totalPages.toLocaleString()}</b><em>all time</em></div>
+          <h3 className="group-title">Totals</h3>
+          <div className="tiles">
             <div className="tile"><small>Time read</small><b>{fmtDuration(s.totalMs, true)}</b><em>{s.sessionsCount} sessions</em></div>
-            <div className="tile"><small>Reading speed</small><b>{s.pagesPerHour ?? '—'}</b><em>pages per hour</em></div>
-            <div className="tile"><small>Per reading day</small><b>{fmtDuration(s.avgPerDay)}</b><em>on average</em></div>
+            <div className="tile"><small>Pages read</small><b>{s.totalPages.toLocaleString()}</b><em>counted after {settings.minPageSeconds}s on a page</em></div>
+            <div className="tile"><small>Reading days</small><b>{s.daysRead}</b><em>{fmtDuration(s.avgPerDay)} on an average day</em></div>
+            <div className="tile"><small>Reading speed</small><b>{s.pagesPerHour ?? '—'}</b><em>{s.pagesPerHour ? 'pages per hour' : 'after 10 min of PDF reading'}</em></div>
           </div>
+          <h3 className="group-title">Focus</h3>
+          <div className="tiles">
+            <div className="tile"><small>Typical session</small><b>{s.avgSessionMs ? fmtDuration(s.avgSessionMs) : '—'}</b><em>{s.pagesPerSession ? `${Math.round(s.pagesPerSession)} pages per sitting` : 'average sitting'}</em></div>
+            <div className="tile"><small>Longest session</small><b>{s.longestSession ? fmtDuration(s.longestSession.activeMs) : '—'}</b><em>{s.longestSession ? fmtDate(s.longestSession.start) : 'no sessions yet'}</em></div>
+            <div className="tile"><small>Deep sessions</small><b>{deepShare === null ? '—' : `${Math.round(deepShare * 100)}%`}</b><em>of sittings last 15 min+</em></div>
+          </div>
+          <h3 className="group-title">Library</h3>
+          <div className="tiles">
+            <div className="tile"><small>In library</small><b>{books.length}</b><em>{books.filter((b) => b.status === 'reading').length} in progress · {noun}</em></div>
+            <div className="tile"><small>Finished</small><b>{lib.finished}</b><em>{lib.abandoned} abandoned</em></div>
+            <div className="tile"><small>Completion rate</small><b>{lib.completion === null ? '—' : `${Math.round(lib.completion * 100)}%`}</b><em>finished vs abandoned</em></div>
+            <div className="tile"><small>Time to finish</small><b>{lib.medianDaysToFinish ?? '—'}{lib.medianDaysToFinish ? <em> days</em> : null}</b><em>typical, start → finish</em></div>
+          </div>
+          <p className="faint small measure-note">Time counts only while a PDF is open on screen and you've scrolled, tapped or moved in the last {settings.idleMinutes} min. Re-opening the same item within 5 min continues the same session.</p>
         </>
       )}
 
@@ -132,12 +172,19 @@ export default function Stats() {
             <Heatmap daily={s.daily} />
           </section>
           <section className="card">
-            <h3 className="card-title">Time of day {s.totalMs > 0 && <small className="muted" style={{ fontWeight: 600 }}>· most around {peakHour}:00</small>}</h3>
+            <h3 className="card-title">Time of day</h3>
+            {peak && <p className="insight">You read most in the <b>{peak.part}</b> · {peak.from}–{peak.to} holds {Math.round(peak.share * 100)}% of your reading.</p>}
             <BarChart points={hourPoints} height={140} unit=" min" format={(v) => `${Math.round(v)}`} />
           </section>
           <section className="card">
             <h3 className="card-title">Day of week</h3>
+            {bestDay && <p className="insight"><b>{bestDay}</b> are your biggest reading days.</p>}
             <BarChart points={weekdayPoints} height={140} unit=" min" format={(v) => `${Math.round(v)}`} />
+          </section>
+          <section className="card">
+            <h3 className="card-title">Session length</h3>
+            {timedSessions > 0 && <p className="insight">A typical sitting lasts <b>{fmtDuration(s.avgSessionMs)}</b>{deepShare !== null && <> · {Math.round(deepShare * 100)}% go past 15 minutes</>}.</p>}
+            <BarChart points={binPoints} height={130} unit=" sessions" format={(v) => `${Math.round(v)}`} />
           </section>
         </>
       )}
@@ -149,6 +196,18 @@ export default function Stats() {
             <b>{year}</b>
             <button className="icon-btn sm" onClick={() => setYear(year + 1)} disabled={year >= new Date().getFullYear()} aria-label="Next year"><Icon name="chevron" size={16} /></button>
           </div>
+          {recaps.length > 0 && (
+            <section className="card year-card">
+              <h3 className="card-title">{year === new Date().getFullYear() ? `${year} so far` : `${year} in review`}</h3>
+              <div className="recap-nums">
+                <div><b>{fmtDuration(yearTotals.ms)}</b><small>read</small></div>
+                <div><b>{yearTotals.pages.toLocaleString()}</b><small>pages</small></div>
+                <div><b>{yearTotals.days}</b><small>days</small></div>
+                <div><b>{yearTotals.finished}</b><small>finished</small></div>
+              </div>
+              {year === new Date().getFullYear() && pace.projected !== null && (kind === 'all' || kind === 'book') && <p className="insight" style={{ marginBottom: 0 }}>At this pace you'll finish about <b>{pace.projected} books</b> by December 31.</p>}
+            </section>
+          )}
           {recaps.map((m) => (
             <section key={m.month} className="card recap">
               <h3 className="card-title">{MONTHS[m.month]}</h3>

@@ -40,8 +40,13 @@ async function checkReminders() {
   const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
   const goalMs = (settings.goalMinutesDay || 20) * 60000;
   const now = Date.now();
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const todayMs = sessions.filter((s) => s.start >= start.getTime()).reduce((a, s) => a + (s.activeMs || 0), 0);
+  // today's reading time, using per-hour buckets when present (same rule as the app)
+  const today = dayKey(now);
+  let todayMs = 0;
+  for (const s of sessions) {
+    const b = s.buckets && Object.keys(s.buckets).length ? s.buckets : { [dayKey(s.start) + '|0']: s.activeMs || 0 };
+    for (const k in b) if (k.split('|')[0] === today) todayMs += b[k];
+  }
   const reading = books.filter((b) => b.status === 'reading').sort((a, b) => (b.lastOpenedAt || b.addedAt) - (a.lastOpenedAt || a.addedAt));
 
   for (const r of reminders) {

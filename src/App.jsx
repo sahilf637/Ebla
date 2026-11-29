@@ -9,7 +9,10 @@ import NotesPage from './components/NotesPage';
 import Settings from './components/Settings';
 import Reminders from './components/Reminders';
 import AddBook from './components/AddBook';
+import Onboarding from './components/Onboarding';
+import Tour from './components/Tour';
 import { useReminderScheduler } from './reminders';
+import { useDB, getSettings } from './db';
 
 const tabs = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -22,8 +25,21 @@ const tabs = [
 export default function App() {
   const [view, id] = useRoute();
   const [adding, setAdding] = useState(null); // null | {kind}
+  const settings = useDB(getSettings);
   useReminderScheduler();
 
+  if (!settings) return null;
+  if (!settings.onboarded) {
+    return (
+      <>
+        <Onboarding onDone={(tour) => {
+          go('home');
+          if (tour) setTimeout(() => window.dispatchEvent(new Event('start-tour')), 450);
+        }} />
+        <Toaster />
+      </>
+    );
+  }
   if (view === 'read' && id) return <><Reader bookId={id} /><Toaster /></>;
 
   const openAdd = (kind) => setAdding({ kind });
@@ -44,15 +60,16 @@ export default function App() {
       <main className="main" key={view + (id || '')}>{page}</main>
       <nav className="bottom-nav" aria-label="Main">
         {tabs.map((t) => t.id === 'add' ? (
-          <button key="add" className="fab" onClick={() => openAdd()} aria-label="Add something to read"><Icon name="plus" size={26} stroke={2.4} /></button>
+          <button key="add" data-tour="fab" className="fab" onClick={() => openAdd()} aria-label="Add something to read"><Icon name="plus" size={26} stroke={2.4} /></button>
         ) : (
-          <button key={t.id} className={'nav-btn' + (active === t.id ? ' active' : '')} onClick={() => go(t.id)} aria-current={active === t.id ? 'page' : undefined}>
+          <button key={t.id} data-tour={'nav-' + t.id} className={'nav-btn' + (active === t.id ? ' active' : '')} onClick={() => go(t.id)} aria-current={active === t.id ? 'page' : undefined}>
             <Icon name={t.icon} stroke={active === t.id ? 2.3 : 1.9} />
             <span>{t.label}</span>
           </button>
         ))}
       </nav>
       <AddBook open={!!adding} defaultKind={adding?.kind} onClose={() => setAdding(null)} />
+      <Tour />
       <Toaster />
     </div>
   );

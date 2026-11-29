@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useDB, get, getByBook, getSettings, updateBook, deleteBook, STATUSES, kindOf, progressOf } from '../db';
-import { sessionPages, fmtDuration } from '../stats';
+import { useDB, get, getAll, getByBook, getSettings, updateBook, deleteBook, del, STATUSES, kindOf, progressOf } from '../db';
+import { sessionPages, fmtDuration, itemSpeed, finishEstimate, sessionSlices, dayKey } from '../stats';
 import { logManualProgress } from '../tracker';
 import { Cover, Icon, Sheet, Progress, go, back, fmtDate, fmtSize, toast } from './ui';
 import { NoteSheet, NoteCard, BookmarkRow } from './Notes';
@@ -15,6 +15,7 @@ export default function BookDetail({ bookId }) {
     notes: (await getByBook('notes', bookId)).sort((a, b) => (a.page ?? 0) - (b.page ?? 0)),
     bookmarks: (await getByBook('bookmarks', bookId)).sort((a, b) => a.page - b.page),
     settings: await getSettings(),
+    allSessions: await getAll('sessions'),
   }), [bookId]);
   const [tab, setTab] = useState('notes');
   const [noteDraft, setNoteDraft] = useState(null);
@@ -22,18 +23,26 @@ export default function BookDetail({ bookId }) {
   const [logging, setLogging] = useState(false);
 
   if (!data) return null;
-  const { book, sessions, notes, bookmarks, settings } = data;
+  const { book, sessions, notes, bookmarks, settings, allSessions } = data;
   if (!book) return <div className="page"><p className="empty-note">This item is no longer in your library.</p><button className="btn" onClick={() => go('library')}>Go to library</button></div>;
 
   const kind = kindOf(book.kind);
   const minMs = settings.minPageSeconds * 1000;
   const totalMs = sessions.reduce((a, s) => a + (s.activeMs || 0), 0);
-  const pdfSessions = sessions.filter((s) => !s.manual);
-  const pdfMs = pdfSessions.reduce((a, s) => a + s.activeMs, 0);
-  const pdfPages = pdfSessions.reduce((a, s) => a + sessionPages(s, minMs), 0);
-  const pph = pdfMs > 5 * 60000 ? pdfPages / (pdfMs / 3600000) : null;
+  const pph = itemSpeed(book.id, sessions, minMs);
+  // your overall PDF speed, used to estimate time left before this item has enough data of its own
+  const allPdf = allSessions.filter((s) => !s.manual);
+  const allMs = allPdf.reduce((a, s) => a + (s.activeMs || 0), 0);
+  const overallPph = allMs > 10 * 60000 ? allPdf.reduce((a, s) => a + sessionPages(s, minMs), 0) / (allMs / 3600000) : null;
+  const est = book.status !== 'finished' ? finishEstimate(book, sessions, minMs, overallPph || 30) : null;
+  const daysRead = new Set(sessions.flatMap((s) => sessionSlices(s).map((sl) => sl.day))).size;
+  const today = dayKey(Date.now());
+  const removeSession = async (s) => {
+    if (!confirm(`Delete this ${fmtDuration(s.activeMs)} session from ${new Date(s.start).toLocaleDateString()}? It will no longer count in your stats.`)) return;
+    await del('sessions', s.id);
+    toast('Session deleted');
+  };
   const pct = Math.round(progressOf(book) * 100);
-  const left = book.totalPages ? Math.max(0, book.totalPages - (book.currentPage || 0)) : 0;
   const open = (page) => go(`read/${book.id}${page ? '?p=' + page : ''}`);
   const backTo = book.kind === 'news' ? 'pub/' + encodeURIComponent(book.publication || book.title) : 'library/' + { book: 'books', paper: 'papers' }[book.kind];
 
@@ -83,10 +92,11 @@ export default function BookDetail({ bookId }) {
       </div>
 
       <div className="tiles">
-        <div className="tile"><small><Icon name="clock" size={14} /> Time read</small><b>{fmtDuration(totalMs)}</b></div>
-        <div className="tile"><small><Icon name="list" size={14} /> Sessions</small><b>{sessions.length}</b></div>
-        <div className="tile"><small><Icon name="flame" size={14} /> Speed</small><b>{pph ? Math.round(pph) : '—'}<em> pages/h</em></b></div>
-        <div className="tile"><small><Icon name="target" size={14} /> Time left</small><b>{pph && left ? fmtDuration((left / pph) * 3600000) : '—'}</b></div>
+        <div className="tile"><small><Icon name="clock" size={14} /> Time read</small><b>{fmtDuration(totalMs)}</b><em>{sessions.length} sessions · {daysRead} days</em></div>
+        <div className="tile"><small><Icon name="flame" size={14} /> Speed</small><b>{pph ? Math.round(pph) : '—'}<em> pages/h</em></b><em>{pph ? 'on this item' : 'after 5 min of reading'}</em></div>
+        {book.status !== 'finished' && <div className="tile"><small><Icon name="target" size={14} /> Time left</small><b>{est ? fmtDuration(est.leftMs) : '—'}</b><em>{est ? (pph ? 'at your pace here' : overallPph ? 'at your usual pace' : 'at ~30 pages/h') : 'page count unknown'}</em></div>}
+        {book.status !== 'finished' && <div className="tile"><small><Icon name="calendar" size={14} /> Finish by</small><b>{est?.date ? (dayKey(est.date) === today ? 'Today' : new Date(est.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : '—'}</b><em>{est?.date ? `reading ~${fmtDuration(est.perDay)} a day` : 'read it a few days to estimate'}</em></div>}
+        {book.status === 'finished' && book.startedAt && book.finishedAt && <div className="tile"><small><Icon name="calendar" size={14} /> Took</small><b>{Math.max(1, Math.round((book.finishedAt - book.startedAt) / 86400000))}<em> days</em></b><em>start → finish</em></div>}
       </div>
 
       <div className="tabs">
@@ -118,6 +128,7 @@ export default function BookDetail({ bookId }) {
               <span>{fmtDuration(s.activeMs)}</span>
               <span>{sessionPages(s, minMs)} pages</span>
               <span className="muted small">p. {s.startPage}→{s.endPage}</span>
+              <button className="icon-btn sm" onClick={() => removeSession(s)} aria-label="Delete this session" title="Delete session"><Icon name="trash" size={15} /></button>
             </div>
           ))}
           {!sessions.length && <p className="empty-note">No reading sessions yet.</p>}

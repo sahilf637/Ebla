@@ -7,7 +7,7 @@
 //    calendar app delivers them reliably with no server.
 import { useEffect } from 'react';
 import { getAll, put, getSettings } from './db';
-import { dayKey, startOfDay, fmtDuration, timeLeftMs } from './stats';
+import { dayKey, startOfDay, fmtDuration, timeLeftMs, msOnDay } from './stats';
 import { toast } from './components/ui';
 
 export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -47,7 +47,8 @@ export function isDue(r, now = Date.now()) {
 export function nextOccurrence(r, now = Date.now()) {
   if (!r.enabled || !r.days.length) return null;
   for (let i = 0; i < 8; i++) {
-    const d = new Date(startOfDay(now) + i * 86400000);
+    const n = new Date(now);
+    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i);
     if (!r.days.includes(d.getDay())) continue;
     const t = timeToday(r.time, d);
     if (t > now) return t;
@@ -57,7 +58,8 @@ export function nextOccurrence(r, now = Date.now()) {
 export function fmtNext(t) {
   if (!t) return 'Off';
   const d = new Date(t), today = startOfDay(Date.now());
-  const day = startOfDay(t) === today ? 'Today' : startOfDay(t) === today + 86400000 ? 'Tomorrow' : DAY_NAMES[d.getDay()];
+  const tomorrow = startOfDay(today + 36 * 3600000);
+  const day = startOfDay(t) === today ? 'Today' : startOfDay(t) === tomorrow ? 'Tomorrow' : DAY_NAMES[d.getDay()];
   return `${day}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
@@ -153,8 +155,7 @@ export function useReminderScheduler() {
         const due = reminders.filter((r) => isDue(r));
         if (!due.length) return;
         const [books, sessions, settings] = await Promise.all([getAll('books'), getAll('sessions'), getSettings()]);
-        const since = startOfDay(Date.now());
-        const todayMs = sessions.filter((s) => s.start >= since).reduce((a, s) => a + (s.activeMs || 0), 0);
+        const todayMs = msOnDay(sessions);
         for (const r of due) {
           await put('reminders', { ...r, lastFired: dayKey(Date.now()) }, true);
           if (r.smartSkip && todayMs >= settings.goalMinutesDay * 60000) continue;

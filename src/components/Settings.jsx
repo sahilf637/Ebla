@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useDB, getSettings, setSetting, exportBackup, importBackup, requestPersistence, getAll } from '../db';
+import { useDB, getSettings, setSetting, setSettings, exportBackup, importBackup, requestPersistence, getAll } from '../db';
 import { THEMES, MONO_ACCENTS, loadTheme, saveTheme } from '../theme';
 import { daysLabel, fmtTime } from '../reminders';
 import { Icon, toast, fmtSize, go, back } from './ui';
 
 export default function Settings() {
   const data = useDB(async () => ({ settings: await getSettings(), reminders: await getAll('reminders') }));
-  const [theme, setTheme] = useState(loadTheme);
   const fileRef = useRef();
   const [storage, setStorage] = useState(null);
 
@@ -20,7 +19,6 @@ export default function Settings() {
 
   if (!data) return null;
   const { settings, reminders } = data;
-  const updateTheme = (p) => { const t = { ...theme, ...p }; setTheme(t); saveTheme(t); };
   const num = (key, min = 1) => (
     <input type="number" min={min} inputMode="numeric" defaultValue={settings[key]} aria-label={key}
       onBlur={(e) => { const v = Number(e.target.value); if (v >= min && v !== settings[key]) { setSetting(key, v); toast('Saved'); } }} />
@@ -51,31 +49,7 @@ export default function Settings() {
 
       <section className="card">
         <h3 className="card-title"><Icon name="palette" size={18} /> Appearance</h3>
-        <div className="theme-grid">
-          {THEMES.map((t) => {
-            const pal = theme.mode === 'dark' || (theme.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? t.dark : t.light;
-            const acc = pal[2] || theme.monoAccent;
-            return (
-              <button key={t.id} className={'theme-card' + (theme.theme === t.id ? ' on' : '')} onClick={() => updateTheme({ theme: t.id })} aria-pressed={theme.theme === t.id}>
-                <div className="theme-swatch" style={{ background: `radial-gradient(120% 90% at 0% 0%, ${pal[1]}, ${pal[0]})` }}>
-                  <u /><s /><i style={{ background: acc }} />
-                </div>
-                <b>{t.label}</b>
-                <small>{t.desc}</small>
-              </button>
-            );
-          })}
-        </div>
-        {theme.theme === 'mono' && (
-          <div className="accent-dots" role="radiogroup" aria-label="Accent color">
-            {MONO_ACCENTS.map((c) => <button key={c} role="radio" aria-checked={theme.monoAccent === c} aria-label={c} className={theme.monoAccent === c ? 'on' : ''} style={{ background: c }} onClick={() => updateTheme({ monoAccent: c })} />)}
-          </div>
-        )}
-        <div className="seg" style={{ marginTop: 14 }}>
-          {[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([m, l]) => (
-            <button key={m} className={theme.mode === m ? 'on' : ''} onClick={() => updateTheme({ mode: m })}>{l}</button>
-          ))}
-        </div>
+        <ThemePicker />
       </section>
 
       <section className="card">
@@ -101,8 +75,9 @@ export default function Settings() {
       <section className="card">
         <h3 className="card-title"><Icon name="clock" size={18} /> Tracking</h3>
         <div className="set-row"><div><b>Count a page as read after</b><small>Seconds spent on the page</small></div>{num('minPageSeconds')}</div>
+        <div className="set-row"><div><b>Pause the timer after</b><small>Minutes with no scrolling, tapping or mouse movement</small></div>{num('idleMinutes')}</div>
         <div className="set-row"><div><b>Newsstand: “recent” means</b><small>Days before an issue moves to Older</small></div>{num('newsOlderDays')}</div>
-        <p className="muted small" style={{ margin: '10px 0 0' }}>Time only counts while the reader is open and visible and you've interacted in the last 2 minutes. Sessions under 10 seconds are ignored.</p>
+        <p className="muted small" style={{ margin: '10px 0 0' }}>Time only counts while the reader is open and on screen and you've interacted within the pause limit. Visits under 10 seconds are ignored, and re-opening the same item within 5 minutes continues the same session.</p>
       </section>
 
       <section className="card">
@@ -123,7 +98,50 @@ export default function Settings() {
         )}
       </section>
 
+      <section className="card">
+        <h3 className="card-title"><Icon name="sparkle" size={18} /> Getting started</h3>
+        <div className="row gap">
+          <button className="btn grow" onClick={() => { try { localStorage.removeItem('tour-done'); } catch { /* ignore */ } go('home'); setTimeout(() => window.dispatchEvent(new Event('start-tour')), 300); }}><Icon name="play" size={16} /> Take the tour</button>
+          <button className="btn grow" onClick={() => setSettings({ onboarded: false })}><Icon name="sparkle" size={16} /> Replay setup</button>
+        </div>
+      </section>
+
       <p className="faint small center" style={{ marginTop: 20 }}>Bookshelf · works offline · install it from your browser menu</p>
     </div>
+  );
+}
+
+export function ThemePicker() {
+  const [theme, setTheme] = useState(loadTheme);
+  const updateTheme = (p) => { const t = { ...theme, ...p }; setTheme(t); saveTheme(t); };
+  const dark = theme.mode === 'dark' || (theme.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  return (
+    <>
+      <div className="theme-grid">
+        {THEMES.map((t) => {
+          const pal = dark ? t.dark : t.light;
+          const acc = pal[2] || theme.monoAccent;
+          return (
+            <button type="button" key={t.id} className={'theme-card' + (theme.theme === t.id ? ' on' : '')} onClick={() => updateTheme({ theme: t.id })} aria-pressed={theme.theme === t.id}>
+              <div className="theme-swatch" style={{ background: `radial-gradient(120% 90% at 0% 0%, ${pal[1]}, ${pal[0]})` }}>
+                <u /><s /><i style={{ background: acc }} />
+              </div>
+              <b>{t.label}</b>
+              <small>{t.desc}</small>
+            </button>
+          );
+        })}
+      </div>
+      {theme.theme === 'mono' && (
+        <div className="accent-dots" role="radiogroup" aria-label="Accent color">
+          {MONO_ACCENTS.map((c) => <button type="button" key={c} role="radio" aria-checked={theme.monoAccent === c} aria-label={c} className={theme.monoAccent === c ? 'on' : ''} style={{ background: c }} onClick={() => updateTheme({ monoAccent: c })} />)}
+        </div>
+      )}
+      <div className="seg" style={{ marginTop: 14 }}>
+        {[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([m, l]) => (
+          <button type="button" key={m} className={theme.mode === m ? 'on' : ''} onClick={() => updateTheme({ mode: m })}>{l}</button>
+        ))}
+      </div>
+    </>
   );
 }

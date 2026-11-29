@@ -5,6 +5,7 @@ import {
   notifyPermission, askPermission, showNotification, registerBackgroundCheck, buildICS,
 } from '../reminders';
 import { Icon, Sheet, Switch, back, toast } from './ui';
+import { ClockPicker, DayPicker, useCountdown } from './TimePickers';
 
 export default function Reminders() {
   const data = useDB(async () => ({ reminders: await getAll('reminders'), books: await getAll('books'), sessions: await getAll('sessions'), settings: await getSettings() }));
@@ -55,19 +56,7 @@ export default function Reminders() {
       )}
 
       <div className="stack">
-        {sorted.map((r) => (
-          <div key={r.id} className={'rem-card' + (r.enabled ? '' : ' off')}>
-            <button className="grow" style={{ textAlign: 'left' }} onClick={() => setEdit(r)} aria-label={`Edit reminder at ${fmtTime(r.time)}`}>
-              <div className="rem-time">{fmtTime(r.time).replace(/\s?(AM|PM)$/i, '')}<small>{(fmtTime(r.time).match(/AM|PM/i) || [''])[0]}</small></div>
-              <div className="muted small" style={{ marginTop: 6 }}><b style={{ color: 'var(--text)' }}>{targetLabel(r.target, books)}</b> · {daysLabel(r.days)}</div>
-              <div className="row gap" style={{ marginTop: 8 }}>
-                <div className="mini-days">{[1, 2, 3, 4, 5, 6, 0].map((d) => <i key={d} className={r.days.includes(d) ? 'on' : ''}>{DAY_LETTERS[d]}</i>)}</div>
-                <small className="faint">{r.enabled ? `Next: ${fmtNext(nextOccurrence(r))}` : 'Off'}</small>
-              </div>
-            </button>
-            <Switch checked={r.enabled} label="Reminder on" onChange={(v) => put('reminders', { ...r, enabled: v })} />
-          </div>
-        ))}
+        {sorted.map((r) => <ReminderCard key={r.id} r={r} books={books} onEdit={() => setEdit(r)} />)}
         {!reminders.length && (
           <div className="card empty">
             <span className="menu-ico" style={{ marginTop: 6 }}><Icon name="bell" /></span>
@@ -108,12 +97,28 @@ export default function Reminders() {
   );
 }
 
+function ReminderCard({ r, books, onEdit }) {
+  const next = nextOccurrence(r);
+  const countdown = useCountdown(next);
+  return (
+    <div className={'rem-card' + (r.enabled ? '' : ' off')}>
+      <button className="grow" style={{ textAlign: 'left' }} onClick={onEdit} aria-label={`Edit reminder at ${fmtTime(r.time)}`}>
+        <div className="rem-time">{fmtTime(r.time).replace(/\s?(AM|PM)$/i, '')}<small>{(fmtTime(r.time).match(/AM|PM/i) || [''])[0]}</small></div>
+        <div className="muted small" style={{ marginTop: 6 }}><b style={{ color: 'var(--text)' }}>{targetLabel(r.target, books)}</b> · {daysLabel(r.days)}</div>
+        <div className="row gap" style={{ marginTop: 8 }}>
+          <div className="mini-days">{[1, 2, 3, 4, 5, 6, 0].map((d) => <i key={d} className={r.days.includes(d) ? 'on' : ''}>{DAY_LETTERS[d]}</i>)}</div>
+          <small className="faint">{r.enabled ? `${fmtNext(next)} · ${countdown}` : 'Off'}</small>
+        </div>
+      </button>
+      <Switch checked={r.enabled} label="Reminder on" onChange={(v) => put('reminders', { ...r, enabled: v })} />
+    </div>
+  );
+}
+
 function ReminderSheet({ reminder, books, onClose, onSaved }) {
   const [r, setR] = useState(null);
   useEffect(() => { setR(reminder ? { ...reminder, days: [...reminder.days] } : null); }, [reminder]);
   if (!r) return <Sheet open={false} onClose={onClose} />;
-  const toggleDay = (d) => setR({ ...r, days: r.days.includes(d) ? r.days.filter((x) => x !== d) : [...r.days, d] });
-  const preset = (days) => setR({ ...r, days });
   const candidates = books.filter((b) => b.status === 'reading' || b.status === 'want').sort((a, b) => (b.lastOpenedAt || b.addedAt) - (a.lastOpenedAt || a.addedAt));
   const targetValue = r.target.type === 'item' ? 'item:' + r.target.id : r.target.type === 'kind' ? 'kind:' + r.target.kind : 'any';
 
@@ -131,19 +136,9 @@ function ReminderSheet({ reminder, books, onClose, onSaved }) {
   return (
     <Sheet open onClose={onClose} title={reminder._saved ? 'Edit reminder' : 'New reminder'}>
       <form className="form" onSubmit={save}>
-        <input type="time" value={r.time} required onChange={(e) => e.target.value && setR({ ...r, time: e.target.value })} aria-label="Time" />
-        <div>
-          <div className="days" style={{ justifyContent: 'space-between' }}>
-            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-              <button type="button" key={d} className={'day-btn' + (r.days.includes(d) ? ' on' : '')} onClick={() => toggleDay(d)} aria-pressed={r.days.includes(d)} aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d]}>{DAY_LETTERS[d]}</button>
-            ))}
-          </div>
-          <div className="chips" style={{ margin: '10px 0 0' }}>
-            {[['Every day', [0, 1, 2, 3, 4, 5, 6]], ['Weekdays', [1, 2, 3, 4, 5]], ['Weekends', [0, 6]]].map(([l, d]) => (
-              <button type="button" key={l} className={'chip sm' + ([...r.days].sort().join() === [...d].sort().join() ? ' on' : '')} onClick={() => preset(d)}>{l}</button>
-            ))}
-          </div>
-        </div>
+        <ClockPicker value={r.time} onChange={(time) => setR((x) => ({ ...x, time }))} />
+        <DayPicker days={r.days} onChange={(days) => setR((x) => ({ ...x, days }))} />
+        <p className="rem-summary">{r.days.length ? <>Reminds you <b>{daysLabel(r.days).toLowerCase()}</b> at <b>{fmtTime(r.time)}</b> · next {fmtNext(nextOccurrence({ ...r, enabled: true })).replace(/^(\w)/, (c) => c.toLowerCase())}</> : 'Pick at least one day'}</p>
         <label>Remind me to read
           <select value={targetValue} onChange={(e) => {
             const [t, v] = e.target.value.split(':');

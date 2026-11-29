@@ -113,12 +113,19 @@ export async function deleteBook(id) {
 export const progressOf = (b) => (b.totalPages ? Math.min(1, (b.currentPage || 0) / b.totalPages) : 0);
 
 // ---- settings ----
-export const DEFAULT_SETTINGS = { goalBooksYear: 12, goalMinutesDay: 20, minPageSeconds: 5, name: '', newsOlderDays: 7 };
+export const DEFAULT_SETTINGS = { goalBooksYear: 12, goalMinutesDay: 20, minPageSeconds: 5, idleMinutes: 3, name: '', newsOlderDays: 7, onboarded: false };
 export async function getSettings() {
   const rows = await getAll('settings');
   return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
 }
 export const setSetting = (key, value) => put('settings', { key, value });
+export async function setSettings(obj) {
+  const db = await dbp;
+  const tx = db.transaction('settings', 'readwrite');
+  for (const [key, value] of Object.entries(obj)) tx.store.put({ key, value });
+  await tx.done;
+  emitChange();
+}
 
 // ---- backup ----
 const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
