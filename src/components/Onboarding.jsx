@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getAll, put, del, setSettings, getSettings, importBackup, DEFAULT_SETTINGS } from '../db';
-import { newReminder, fmtTime, daysLabel, notifyPermission, askPermission, nextOccurrence, fmtNext } from '../reminders';
+import { newReminder, fmtTime, daysLabel, notifyPermission, getPermission, askPermission, nextOccurrence, fmtNext } from '../reminders';
 import { ClockPicker, DayPicker } from './TimePickers';
 import { ThemePicker } from './Settings';
 import { Ring } from './charts';
@@ -40,6 +40,7 @@ export default function Onboarding({ onDone }) {
   // pre-fill from anything already saved (replaying setup, or an existing library)
   useEffect(() => {
     (async () => {
+      getPermission().then(setPerm);
       const s = await getSettings();
       setName(s.name || '');
       setMinutes(s.goalMinutesDay);
@@ -124,8 +125,9 @@ export default function Onboarding({ onDone }) {
           {id === 'welcome' && (
             <div className="ob-welcome">
               <img className="pixel ob-nook" src={NOOK_URL} alt="" />
+              <span className="ob-kicker">Welcome to Ebla</span>
               <h1 className="ob-hero-title">Your reading,<br /><em>beautifully</em> tracked.</h1>
-              <p className="ob-lead">Bookshelf keeps your PDFs — books, research papers, newspapers — and quietly learns how you read.</p>
+              <p className="ob-lead">Ebla keeps your PDFs — books, research papers, newspapers — and quietly learns how you read.</p>
               <ul className="ob-features">
                 <li><span className="ico"><Icon name="book" size={18} /></span><div><b>Read right here</b><small>A comfortable PDF reader with notes, quotes and bookmarks.</small></div></li>
                 <li><span className="ico"><Icon name="stats" size={18} /></span><div><b>Tracked automatically</b><small>Time, pages, streaks and your best reading hours.</small></div></li>

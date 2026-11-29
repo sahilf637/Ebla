@@ -53,6 +53,8 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 // ---- change notification so every view stays in sync ----
 const listeners = new Set();
 export const emitChange = () => listeners.forEach((fn) => fn());
+/** Subscribe to any data change (returns an unsubscribe function). */
+export const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 // Last result per query, so screens render instantly when revisited (then refresh in the background).
 const cache = new Map();
 export function useDB(loader, deps = []) {
@@ -140,7 +142,7 @@ export async function exportBackup() {
 
 export async function importBackup(file) {
   const data = JSON.parse(await file.text());
-  if (data.app !== 'bookshelf') throw new Error('Not a Bookshelf backup file');
+  if (data.app !== 'bookshelf') throw new Error('Not an Ebla backup file');
   const db = await dbp;
   const all = [...STORES, 'files'];
   const files = await Promise.all((data.files || []).map(async (f) => ({ bookId: f.bookId, name: f.name, blob: await (await fetch(f.data)).blob() })));

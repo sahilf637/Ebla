@@ -6,7 +6,8 @@
 // 3. Calendar export (.ics) turns reminders into recurring events with alarms, so the phone's
 //    calendar app delivers them reliably with no server.
 import { useEffect } from 'react';
-import { getAll, put, getSettings } from './db';
+import { getAll, put, getSettings, onChange } from './db';
+import { isNative, nativePermission, nativeAskPermission, nativeNotifyNow, syncNativeReminders, onNotificationTap } from './native';
 import { dayKey, startOfDay, fmtDuration, timeLeftMs, msOnDay } from './stats';
 import { toast } from './components/ui';
 
@@ -99,13 +100,16 @@ export function buildMessage(r, books, sessions, settings) {
   }
   const b = reading[0];
   if (b) return { title: 'Time to read 📖', body: `Pick up “${b.title}” · ${describe(b)}`, url: openUrl(b) };
-  return { title: 'Time to read 📖', body: 'Open Bookshelf and start something new.', url: '#/' };
+  return { title: 'Time to read 📖', body: 'Open Ebla and start something new.', url: '#/' };
 }
 
 // ---------- notifications ----------
-export const notifySupported = () => typeof Notification !== 'undefined';
-export const notifyPermission = () => (notifySupported() ? Notification.permission : 'unsupported');
+export const notifySupported = () => isNative || typeof Notification !== 'undefined';
+/** Instant best guess (in the Android app the real answer comes from getPermission()). */
+export const notifyPermission = () => (isNative ? 'default' : notifySupported() ? Notification.permission : 'unsupported');
+export const getPermission = async () => (isNative ? nativePermission() : notifyPermission());
 export async function askPermission() {
+  if (isNative) { const p = await nativeAskPermission(); if (p === 'granted') resyncNative(); return p; }
   if (!notifySupported()) return 'unsupported';
   const p = await Notification.requestPermission();
   if (p === 'granted') registerBackgroundCheck();
@@ -119,6 +123,10 @@ async function swRegistration() {
 }
 
 export async function showNotification({ title, body, url }, tag = 'reading-reminder') {
+  if (isNative) {
+    if ((await nativePermission()) !== 'granted') { toast(`${title} — ${body}`); return false; }
+    return nativeNotifyNow({ title, body, url });
+  }
   if (document.visibilityState === 'visible') toast(`${title} — ${body}`);
   if (notifyPermission() !== 'granted') return false;
   const opts = { body, tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { url }, renotify: true };
@@ -133,6 +141,7 @@ export async function showNotification({ title, body, url }, tag = 'reading-remi
 
 /** Ask an installed app's service worker to check reminders in the background (Chrome, best effort). */
 export async function registerBackgroundCheck() {
+  if (isNative) return 'native';
   try {
     const reg = await swRegistration();
     if (!reg || !('periodicSync' in reg)) return 'unavailable';
@@ -143,8 +152,33 @@ export async function registerBackgroundCheck() {
   } catch { return 'unavailable'; }
 }
 
-/** Runs inside the app: fires due reminders. */
+// ---------- Android app: Android's alarm service delivers reminders on time, app open or not ----------
+async function resyncNative() {
+  const [reminders, books, sessions, settings] = await Promise.all([getAll('reminders'), getAll('books'), getAll('sessions'), getSettings()]);
+  await syncNativeReminders(reminders, {
+    skipToday: () => msOnDay(sessions) >= settings.goalMinutesDay * 60000,
+    build: (r) => buildMessage(r, books, sessions, settings),
+  });
+}
+export { resyncNative };
+
+function useNativeReminders() {
+  useEffect(() => {
+    let t = 0;
+    const later = () => { clearTimeout(t); t = setTimeout(() => resyncNative().catch((e) => console.warn('reminder sync', e)), 1500); };
+    resyncNative().catch((e) => console.warn('reminder sync', e));
+    const off = onChange(later); // reminders edited, goal reached, new book…
+    const vis = () => document.visibilityState === 'visible' && later();
+    document.addEventListener('visibilitychange', vis);
+    let offTap = () => {};
+    onNotificationTap((url) => { if (url) location.hash = url.replace(/^#/, ''); }).then((f) => { offTap = f; });
+    return () => { clearTimeout(t); off(); offTap(); document.removeEventListener('visibilitychange', vis); };
+  }, []);
+}
+
+/** Runs inside the app: fires due reminders (browser) or keeps Android's alarms in sync (app). */
 export function useReminderScheduler() {
+  if (isNative) return useNativeReminders(); // eslint-disable-line react-hooks/rules-of-hooks -- constant per build
   useEffect(() => {
     let busy = false;
     const check = async () => {
@@ -189,7 +223,7 @@ const pad = (n) => String(n).padStart(2, '0');
 export function buildICS(reminders, books) {
   const now = new Date();
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bookshelf//Reading reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Reading'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ebla//Reading reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Reading'];
   for (const r of reminders.filter((x) => x.enabled && x.days.length)) {
     const first = new Date(nextOccurrence(r) || Date.now());
     const [h, m] = r.time.split(':');
@@ -203,7 +237,7 @@ export function buildICS(reminders, books) {
       'DURATION:PT20M',
       `RRULE:FREQ=WEEKLY;BYDAY=${r.days.map((d) => ICS_DAYS[d]).join(',')}`,
       `SUMMARY:${esc(summary)}`,
-      `DESCRIPTION:${esc('Reading time — open Bookshelf.')}`,
+      `DESCRIPTION:${esc('Reading time — open Ebla.')}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(summary)}`, 'TRIGGER:PT0M', 'END:VALARM',
       'END:VEVENT',
     );

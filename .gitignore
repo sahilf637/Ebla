@@ -6,3 +6,5 @@ dev-dist/
 .env
 .env.*
 .vite/
+android/app/release/
+*.apk

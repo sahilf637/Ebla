@@ -62,7 +62,7 @@ async function checkReminders() {
     const title = b ? 'Time to read “' + b.title + '”' : 'Time to read 📖';
     const pct = b && b.totalPages ? Math.round(((b.currentPage || 0) / b.totalPages) * 100) : 0;
     await self.registration.showNotification(title, {
-      body: b ? (pct > 1 ? pct + '% done — keep going' : 'Start your first pages') : 'Open Bookshelf and start something new.',
+      body: b ? (pct > 1 ? pct + '% done — keep going' : 'Start your first pages') : 'Open Ebla and start something new.',
       tag: 'reminder-' + r.id, icon: 'icon-192.png', badge: 'icon-192.png', data: { url },
     });
   }

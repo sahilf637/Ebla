@@ -3,6 +3,7 @@ import { useDB, getSettings, setSetting, setSettings, exportBackup, importBackup
 import { THEMES, MONO_ACCENTS, loadTheme, saveTheme } from '../theme';
 import { daysLabel, fmtTime } from '../reminders';
 import { Icon, toast, fmtSize, go, back } from './ui';
+import { isNative, shareFile } from '../native';
 
 export default function Settings() {
   const data = useDB(async () => ({ settings: await getSettings(), reminders: await getAll('reminders') }));
@@ -26,9 +27,11 @@ export default function Settings() {
 
   const doExport = async () => {
     const blob = await exportBackup();
+    const name = `ebla-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    if (isNative) { try { await shareFile(name, await blob.text(), 'application/json'); } catch { toast('Could not share the backup'); } return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bookshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `ebla-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
@@ -106,7 +109,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <p className="faint small center" style={{ marginTop: 20 }}>Bookshelf · works offline · install it from your browser menu</p>
+      <p className="faint small center" style={{ marginTop: 20 }}>Ebla · works offline · your data stays on this device</p>
     </div>
   );
 }

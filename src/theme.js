@@ -1,3 +1,4 @@
+import { setSystemBars } from './native';
 // App themes. Each theme has a light and a dark palette (defined in styles.css under
 // [data-theme][data-mode]). The choice is kept in localStorage so it applies before first paint.
 
@@ -50,6 +51,7 @@ export function applyTheme(t = loadTheme()) {
     root.style.removeProperty('--accent');
     root.style.removeProperty('--accent-ink');
   }
+  setSystemBars(mode);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#111');
 }

@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { useDB, getAll, put, del, getSettings, KINDS } from '../db';
 import {
   newReminder, fmtTime, daysLabel, DAY_LETTERS, nextOccurrence, fmtNext, targetLabel, buildMessage,
-  notifyPermission, askPermission, showNotification, registerBackgroundCheck, buildICS,
+  notifyPermission, getPermission, askPermission, showNotification, registerBackgroundCheck, buildICS,
 } from '../reminders';
 import { Icon, Sheet, Switch, back, toast } from './ui';
 import { ClockPicker, DayPicker, useCountdown } from './TimePickers';
+import { isNative, shareFile } from '../native';
 
 export default function Reminders() {
   const data = useDB(async () => ({ reminders: await getAll('reminders'), books: await getAll('books'), sessions: await getAll('sessions'), settings: await getSettings() }));
@@ -13,6 +14,7 @@ export default function Reminders() {
   const [perm, setPerm] = useState(notifyPermission());
   const [bg, setBg] = useState(null);
 
+  useEffect(() => { getPermission().then(setPerm); }, []);
   useEffect(() => { registerBackgroundCheck().then(setBg); }, [perm]);
   if (!data) return null;
   const { reminders, books } = data;
@@ -26,6 +28,7 @@ export default function Reminders() {
   };
   const exportIcs = () => {
     if (!reminders.some((r) => r.enabled)) return toast('Turn on at least one reminder first');
+    if (isNative) return shareFile('reading-reminders.ics', buildICS(reminders, books), 'text/calendar').catch(() => toast('Could not share the file'));
     const blob = new Blob([buildICS(reminders, books)], { type: 'text/calendar' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'reading-reminders.ics'; a.click();
@@ -46,7 +49,7 @@ export default function Reminders() {
           <div className="grow">
             <b>{perm === 'denied' ? 'Notifications are blocked' : perm === 'unsupported' ? 'Notifications not supported here' : 'Turn on notifications'}</b>
             <p>{perm === 'denied'
-              ? 'Allow notifications for this site in your browser settings. Until then, reminders show up as banners inside the app.'
+              ? (isNative ? 'Allow notifications for Ebla in Android Settings → Apps → Ebla → Notifications. Until then, reminders show up as banners inside the app.' : 'Allow notifications for this site in your browser settings. Until then, reminders show up as banners inside the app.')
               : perm === 'unsupported'
                 ? 'This browser can’t show system notifications. Reminders will appear inside the app, or use the calendar export below.'
                 : 'So reminders can pop up like any other app notification — no account or server needed.'}</p>
@@ -70,8 +73,14 @@ export default function Reminders() {
       {reminders.length > 0 && (
         <section className="card" style={{ marginTop: 18 }}>
           <h3 className="card-title"><Icon name="sparkle" size={18} /> How reminders reach you</h3>
+          {isNative ? (
+            <div className="set-row">
+              <div><b>Android delivers them on time</b><small>Scheduled with your phone’s alarm service — they arrive at the exact minute even when Ebla is closed or the phone restarted. Skipped automatically on days you’ve already hit your goal.</small></div>
+              <Icon name="check" size={20} />
+            </div>
+          ) : (<>
           <div className="set-row">
-            <div><b>While Bookshelf is open</b><small>Shown as a system notification, even in a background tab or window.</small></div>
+            <div><b>While Ebla is open</b><small>Shown as a system notification, even in a background tab or window.</small></div>
             <Icon name="check" size={20} />
           </div>
           <div className="set-row">
@@ -82,6 +91,7 @@ export default function Reminders() {
             </div>
             {bg === 'active' ? <Icon name="check" size={20} /> : <span className="faint small">Install</span>}
           </div>
+          </>)}
           <div className="set-row">
             <div><b>Always on time: add to your calendar</b><small>Exports your reminders as repeating events with alerts. Open the file on your phone and your calendar app rings on schedule — fully offline.</small></div>
             <button className="btn sm" onClick={exportIcs}><Icon name="calendar" size={16} /> Export</button>

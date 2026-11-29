@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './ui';
 
 const STEPS = [
-  { at: 'home-main', title: 'Your reading lives here', text: 'Open anything and Bookshelf tracks time and pages by itself — no buttons to press. In the reader, tap the little clock to set a reading timer.' },
+  { at: 'home-main', title: 'Your reading lives here', text: 'Open anything and Ebla tracks time and pages by itself — no buttons to press. In the reader, tap the little clock to set a reading timer.' },
   { at: 'fab', title: 'Add PDFs', text: 'Books, research papers or newspapers. Pick several at once — each one lands in the right room.' },
   { at: 'nav-library', title: 'Your library', text: 'Books sit on a bookcase, papers on a corkboard and newspapers on a newsstand, so the daily paper never buries your books.' },
   { at: 'nav-stats', title: 'Your habits', text: 'Streaks, goals, your best reading hours and how long your sessions really last.' },

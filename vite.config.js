@@ -2,16 +2,19 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+// `vite build --mode android` builds the copy bundled into the Android app: no service worker
+// there (the app files ship inside the APK, and native plugins handle reminders).
+export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
     react(),
     VitePWA({
+      disable: mode === 'android',
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'sw-notify.js'],
       manifest: {
-        name: 'Bookshelf',
-        short_name: 'Bookshelf',
+        name: 'Ebla',
+        short_name: 'Ebla',
         description: 'Read your PDFs and track your reading habits',
         theme_color: '#eef3ec',
         background_color: '#eef3ec',
@@ -31,4 +34,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));

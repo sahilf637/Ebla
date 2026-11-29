@@ -1,0 +1,14 @@
+{
+  "appId": "app.ebla.reader",
+  "appName": "Ebla",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#131a14"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_book",
+      "iconColor": "#4f8a3c"
+    }
+  }
+}

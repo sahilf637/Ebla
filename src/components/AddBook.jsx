@@ -77,7 +77,7 @@ export default function AddBook({ open, onClose, defaultKind }) {
     toast('Added to your library');
   };
 
-  const title = mode === 'manual' ? 'Add manually' : mode === 'review' ? (items.length > 1 ? `Add ${items.length} PDFs` : 'Add PDF') : 'Add to Bookshelf';
+  const title = mode === 'manual' ? 'Add manually' : mode === 'review' ? (items.length > 1 ? `Add ${items.length} PDFs` : 'Add PDF') : 'Add to Ebla';
 
   return (
     <Sheet open={open} onClose={close} title={title}>

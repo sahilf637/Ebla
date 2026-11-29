@@ -1,4 +1,4 @@
-# Bookshelf
+# Ebla
 
 A personal reading tracker that can read your own PDFs. It tracks your time and pages
 automatically and shows your reading habits.
@@ -56,3 +56,22 @@ node scripts/make-art.mjs
 ```
 
 It writes light and dark versions into `src/assets/art/`.
+
+## Android app (APK)
+
+The Android app is the same web app wrapped with [Capacitor](https://capacitorjs.com). It runs fully offline,
+and reminders are scheduled with Android's alarm service, so they arrive on time even when the app is closed.
+
+Build a signed APK (needs Java 21 and the Android SDK at `~/Android/Sdk`):
+
+```bash
+npm run build:android                      # web build without service worker + copy into android/
+cd android && ./gradlew assembleRelease    # → android/app/build/outputs/apk/release/app-release.apk
+```
+
+Signing uses `android/ebla-release.jks` with passwords in `android/keystore.properties`. Both are
+git-ignored. **Back them up**: every update must be signed with the same key, or Android refuses to
+install it over the existing app (you'd have to uninstall, losing the app's data).
+
+For each new release, bump `versionCode` in `android/app/build.gradle`.
+Icons and the splash screen come from `node scripts/make-android-assets.mjs android/app/src/main/res`.
