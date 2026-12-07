@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRoute, go, Icon, Toaster } from './components/ui';
 import Home from './components/Home';
 import Library, { PublicationPage } from './components/Library';
@@ -13,6 +13,8 @@ import Onboarding from './components/Onboarding';
 import Tour from './components/Tour';
 import { useReminderScheduler } from './reminders';
 import { useDB, getSettings } from './db';
+import { hideSplash } from './native';
+import { preloadArt } from './theme';
 
 const tabs = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -27,6 +29,15 @@ export default function App() {
   const [adding, setAdding] = useState(null); // null | {kind}
   const settings = useDB(getSettings);
   useReminderScheduler();
+
+  // keep the launch splash up until the first screen is fully drawn: data, fonts and shelf art
+  const ready = !!settings;
+  useEffect(() => {
+    if (!ready) return;
+    const drawn = Promise.all([document.fonts?.ready, preloadArt()]);
+    Promise.race([drawn, new Promise((r) => setTimeout(r, 1200))])
+      .then(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));
+  }, [ready]);
 
   if (!settings) return null;
   if (!settings.onboarded) {

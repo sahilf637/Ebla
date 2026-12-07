@@ -1,14 +1,16 @@
 // Native (Android app) integrations. In the browser every function here is a no-op or returns
 // false, so the web app keeps working exactly as before.
-import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarsStyle, registerPlugin } from '@capacitor/core';
 
 export const isNative = Capacitor.isNativePlatform();
 
 let LN = null; // LocalNotifications, loaded lazily so the web build doesn't pull it in up front
-async function notifications() {
-  if (!isNative) return null;
+// Never return a Capacitor plugin from an async function: `await` probes it for .then(), which the
+// plugin proxy answers by throwing "LocalNotifications.then() is not implemented".
+async function loadNotifications() {
+  if (!isNative) return false;
   if (!LN) LN = (await import('@capacitor/local-notifications')).LocalNotifications;
-  return LN;
+  return true;
 }
 
 /** Light/dark status & navigation bar icons to match the app theme. */
@@ -17,20 +19,81 @@ export function setSystemBars(mode) {
   SystemBars.setStyle({ style: mode === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
 }
 
+/** Reading full screen: hide the status and navigation bars (a swipe from the edge shows them briefly). */
+let immersed = false;
+export function setImmersive(on) {
+  if (!isNative || on === immersed) return;
+  immersed = on;
+  (on ? SystemBars.hide() : SystemBars.show()).catch(() => {});
+}
+
+/** Keep the screen from dimming and sleeping (the app's KeepAwake plugin; the Wake Lock API in a browser). */
+const KeepAwake = isNative ? registerPlugin('KeepAwake') : null;
+let awake = false, wakeLock = null;
+function browserWakeLock() {
+  navigator.wakeLock?.request('screen').then((l) => { if (awake) wakeLock = l; else l.release(); }).catch(() => {});
+}
+export function setKeepAwake(on) {
+  if (on === awake) return;
+  awake = on;
+  if (isNative) { KeepAwake.set({ on }).catch(() => {}); return; }
+  if (on) browserWakeLock();
+  else { wakeLock?.release().catch(() => {}); wakeLock = null; }
+}
+// the browser drops its wake lock whenever the tab is hidden
+if (!isNative && typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (awake && document.visibilityState === 'visible') browserWakeLock(); });
+}
+
+/** Hide Android's floating Copy/Share toolbar for selected text (the reader shows its own bar). */
+const TextMenu = isNative ? registerPlugin('TextMenu') : null;
+export function setCustomTextMenu(on) {
+  if (isNative) TextMenu.set({ custom: on }).catch(() => {});
+}
+
+/** Ebla's page in Android settings (battery, autostart, notifications). */
+const AppSettings = isNative ? registerPlugin('AppSettings') : null;
+export function openAppSettings() {
+  return isNative ? AppSettings.open().then(() => true, () => false) : Promise.resolve(false);
+}
+
+/** Lock the screen to 'portrait' | 'landscape', or null to follow the device again. */
+export async function lockRotation(o) {
+  const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+  if (o) await ScreenOrientation.lock({ orientation: o });
+  else await ScreenOrientation.unlock();
+}
+
+/** Remember the theme's page colour so the next launch paints it before the web app loads. */
+let lastBg = null;
+export function rememberBackground(color) {
+  if (!isNative || !color || color === lastBg) return;
+  lastBg = color;
+  import('@capacitor/preferences').then(({ Preferences }) => Preferences.set({ key: 'ebla-bg', value: color })).catch(() => {});
+}
+
+/** Fade out the launch splash once the first real screen is on display. */
+let splashGone = false;
+export function hideSplash() {
+  if (!isNative || splashGone) return;
+  splashGone = true;
+  import('@capacitor/splash-screen').then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 260 })).catch(() => {});
+}
+
 // ---------- notification permission ----------
 const mapPerm = (p) => (p === 'granted' ? 'granted' : p === 'denied' ? 'denied' : 'default');
 export async function nativePermission() {
-  const ln = await notifications();
+  const ln = (await loadNotifications()) ? LN : null;
   return mapPerm((await ln.checkPermissions()).display);
 }
 export async function nativeAskPermission() {
-  const ln = await notifications();
+  const ln = (await loadNotifications()) ? LN : null;
   return mapPerm((await ln.requestPermissions()).display);
 }
 
 /** Show a notification right away (test notification, reading-timer done). */
 export async function nativeNotifyNow({ title, body, url }) {
-  const ln = await notifications();
+  const ln = (await loadNotifications()) ? LN : null;
   await ensureChannel(ln);
   await ln.schedule({ notifications: [{ id: 1 + Math.floor(Math.random() * 9000), title, body, extra: { url }, channelId: CHANNEL, smallIcon: 'ic_stat_book', schedule: { at: new Date(Date.now() + 500), allowWhileIdle: true } }] });
   return true;
@@ -56,7 +119,7 @@ async function ensureChannel(ln) {
  * build(reminder, at) → { title, body, url } | null
  */
 export async function syncNativeReminders(reminders, { skipToday = () => false, build }) {
-  const ln = await notifications();
+  const ln = (await loadNotifications()) ? LN : null;
   if (!ln) return;
   await ensureChannel(ln);
   const pending = (await ln.getPending()).notifications.filter((n) => n.id >= ID_BASE);
@@ -83,7 +146,7 @@ export async function syncNativeReminders(reminders, { skipToday = () => false, 
 
 /** Tapping a notification opens the item it's about. */
 export async function onNotificationTap(handler) {
-  const ln = await notifications();
+  const ln = (await loadNotifications()) ? LN : null;
   if (!ln) return () => {};
   const sub = await ln.addListener('localNotificationActionPerformed', (e) => handler(e.notification?.extra?.url));
   return () => sub.remove();

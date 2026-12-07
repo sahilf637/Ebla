@@ -1,13 +1,18 @@
-import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// legacy build + polyfills: also runs on older Android WebViews (the modern build needs Chrome 122+)
+import './polyfills';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { put, uid } from './db';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// one shared worker, started the first time a PDF is opened
+const ensureWorker = () => {
+  if (!pdfjs.GlobalWorkerOptions.workerPort) pdfjs.GlobalWorkerOptions.workerPort = new Worker(new URL('./pdf-worker.js', import.meta.url), { type: 'module' });
+};
 export { pdfjs };
 
 const base = new URL(import.meta.env.BASE_URL + 'pdfjs/', location.href).href;
 
 export function openPdf(data) {
+  ensureWorker();
   return pdfjs.getDocument({
     data,
     cMapUrl: base + 'cmaps/',

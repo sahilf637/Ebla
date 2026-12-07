@@ -26,6 +26,8 @@ const paths = {
   library: 'M4 4h4v16H4zM10 4h4v16h-4zM16.5 5.2l3.8-1 3.7 14.6-3.8 1z',
   stats: 'M5 20V11M12 20V4M19 20v-6',
   plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   notes: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
   back: 'M15 5l-7 7 7 7',
   chevron: 'M9 5l7 7-7 7',

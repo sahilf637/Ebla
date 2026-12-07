@@ -6,7 +6,7 @@ import {
 } from '../reminders';
 import { Icon, Sheet, Switch, back, toast } from './ui';
 import { ClockPicker, DayPicker, useCountdown } from './TimePickers';
-import { isNative, shareFile } from '../native';
+import { isNative, shareFile, openAppSettings } from '../native';
 
 export default function Reminders() {
   const data = useDB(async () => ({ reminders: await getAll('reminders'), books: await getAll('books'), sessions: await getAll('sessions'), settings: await getSettings() }));
@@ -49,10 +49,10 @@ export default function Reminders() {
           <div className="grow">
             <b>{perm === 'denied' ? 'Notifications are blocked' : perm === 'unsupported' ? 'Notifications not supported here' : 'Turn on notifications'}</b>
             <p>{perm === 'denied'
-              ? (isNative ? 'Allow notifications for Ebla in Android Settings → Apps → Ebla → Notifications. Until then, reminders show up as banners inside the app.' : 'Allow notifications for this site in your browser settings. Until then, reminders show up as banners inside the app.')
+              ? (isNative ? 'Turn them on in Android Settings → Apps → Ebla → Notifications. Until then they show inside the app.' : 'Allow them for this site in browser settings. Until then they show inside the app.')
               : perm === 'unsupported'
-                ? 'This browser can’t show system notifications. Reminders will appear inside the app, or use the calendar export below.'
-                : 'So reminders can pop up like any other app notification — no account or server needed.'}</p>
+                ? 'Reminders will show inside the app instead — or add them to your calendar.'
+                : 'So reminders pop up like any other notification.'}</p>
             {perm === 'default' && <button className="btn primary sm" onClick={allow}>Allow notifications</button>}
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function Reminders() {
           <div className="card empty">
             <span className="menu-ico" style={{ marginTop: 6 }}><Icon name="bell" /></span>
             <h2 style={{ fontSize: 19 }}>No reminders yet</h2>
-            <p>Pick the days and time you want to read — every evening, weekdays at lunch, weekend mornings…</p>
+            <p>Pick the days and a time — every evening, weekday lunches, weekend mornings…</p>
             <button className="btn primary" onClick={() => setEdit(newReminder())}><Icon name="plus" size={18} /> Add a reminder</button>
           </div>
         )}
@@ -72,28 +72,34 @@ export default function Reminders() {
 
       {reminders.length > 0 && (
         <section className="card" style={{ marginTop: 18 }}>
-          <h3 className="card-title"><Icon name="sparkle" size={18} /> How reminders reach you</h3>
+          <h3 className="card-title"><Icon name="sparkle" size={18} /> Delivery</h3>
           {isNative ? (
             <div className="set-row">
-              <div><b>Android delivers them on time</b><small>Scheduled with your phone’s alarm service — they arrive at the exact minute even when Ebla is closed or the phone restarted. Skipped automatically on days you’ve already hit your goal.</small></div>
+              <div><b>Right on time</b><small>Even when Ebla is closed or the phone restarts.</small></div>
               <Icon name="check" size={20} />
+            </div>
+          ) : null}
+          {isNative ? (
+            <div className="set-row">
+              <div><b>Not getting them?</b><small>On Xiaomi, Oppo, Vivo and similar phones, allow Autostart and set Battery to “No restrictions” for Ebla. Ultra battery saver blocks reminders.</small></div>
+              <button className="btn sm" onClick={() => openAppSettings().then((ok) => ok || toast('Open Settings → Apps → Ebla'))}>Settings</button>
             </div>
           ) : (<>
           <div className="set-row">
-            <div><b>While Ebla is open</b><small>Shown as a system notification, even in a background tab or window.</small></div>
+            <div><b>While Ebla is open</b><small>Even in a background tab.</small></div>
             <Icon name="check" size={20} />
           </div>
           <div className="set-row">
             <div>
               <b>When the app is closed</b>
-              <small>{bg === 'active' ? 'Background checks are on. Your browser decides exactly when it wakes the app, so these can arrive late.'
-                : 'Install the app (browser menu → Install / Add to Home screen) in Chrome so it can check in the background — best effort, timing decided by the browser.'}</small>
+              <small>{bg === 'active' ? 'On — the browser decides the timing, so they may be late.'
+                : 'Install the app from the browser menu to allow this.'}</small>
             </div>
             {bg === 'active' ? <Icon name="check" size={20} /> : <span className="faint small">Install</span>}
           </div>
           </>)}
           <div className="set-row">
-            <div><b>Always on time: add to your calendar</b><small>Exports your reminders as repeating events with alerts. Open the file on your phone and your calendar app rings on schedule — fully offline.</small></div>
+            <div><b>Add to calendar</b><small>Repeating events with alerts.</small></div>
             <button className="btn sm" onClick={exportIcs}><Icon name="calendar" size={16} /> Export</button>
           </div>
           <div className="row gap" style={{ marginTop: 12 }}>
@@ -166,7 +172,7 @@ function ReminderSheet({ reminder, books, onClose, onSaved }) {
           </select>
         </label>
         <div className="set-row" style={{ padding: '4px 0' }}>
-          <div><b>Skip if I already read today</b><small>No reminder once you've hit your daily minutes goal.</small></div>
+          <div><b>Skip if I already read today</b><small>Once your daily goal is met.</small></div>
           <Switch checked={r.smartSkip} label="Skip if goal met" onChange={(v) => setR({ ...r, smartSkip: v })} />
         </div>
         <button className="btn primary block"><Icon name="check" size={18} /> Save reminder</button>

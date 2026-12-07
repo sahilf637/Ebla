@@ -9,6 +9,7 @@ export default function Settings() {
   const data = useDB(async () => ({ settings: await getSettings(), reminders: await getAll('reminders') }));
   const fileRef = useRef();
   const [storage, setStorage] = useState(null);
+  const [info, setInfo] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -20,10 +21,6 @@ export default function Settings() {
 
   if (!data) return null;
   const { settings, reminders } = data;
-  const num = (key, min = 1) => (
-    <input type="number" min={min} inputMode="numeric" defaultValue={settings[key]} aria-label={key}
-      onBlur={(e) => { const v = Number(e.target.value); if (v >= min && v !== settings[key]) { setSetting(key, v); toast('Saved'); } }} />
-  );
 
   const doExport = async () => {
     const blob = await exportBackup();
@@ -31,17 +28,25 @@ export default function Settings() {
     if (isNative) { try { await shareFile(name, await blob.text(), 'application/json'); } catch { toast('Could not share the backup'); } return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `ebla-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   const doImport = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f || !confirm('Restoring replaces everything currently in the app (PDFs, notes, history, reminders) with the backup. Continue?')) return;
+    if (!f || !confirm('Restoring replaces everything in the app (PDFs, notes, history, reminders) with the backup. Continue?')) return;
     try { await importBackup(f); toast('Backup restored'); } catch (err) { toast(err.message || 'Could not read backup'); }
   };
+  const protect = async () => {
+    const ok = await requestPersistence();
+    setStorage({ ...storage, persisted: ok });
+    toast(ok ? 'Storage protected' : 'The browser declined — installing the app usually helps');
+  };
   const enabled = reminders.filter((r) => r.enabled);
+  const remSummary = enabled.length
+    ? enabled.map((r) => `${daysLabel(r.days)} ${fmtTime(r.time)}`).slice(0, 2).join(' · ') + (enabled.length > 2 ? ` +${enabled.length - 2}` : '')
+    : 'Off';
 
   return (
     <div className="page">
@@ -50,77 +55,152 @@ export default function Settings() {
         <h1>Settings</h1>
       </header>
 
-      <section className="card">
-        <h3 className="card-title"><Icon name="palette" size={18} /> Appearance</h3>
-        <ThemePicker />
-      </section>
+      <Group title="Appearance">
+        <div className="sgroup-pad"><ThemePicker compact /></div>
+      </Group>
 
-      <section className="card">
-        <h3 className="card-title"><Icon name="target" size={18} /> You & your goals</h3>
-        <div className="set-row">
-          <div><b>Your name</b><small>Used for the greeting on Home</small></div>
-          <input type="text" defaultValue={settings.name} placeholder="Optional" onBlur={(e) => { if (e.target.value !== settings.name) { setSetting('name', e.target.value.trim()); toast('Saved'); } }} />
-        </div>
-        <div className="set-row"><div><b>Books per year</b><small>Only books count toward this goal</small></div>{num('goalBooksYear')}</div>
-        <div className="set-row"><div><b>Minutes per day</b><small>Books, papers and news all count</small></div>{num('goalMinutesDay')}</div>
-      </section>
+      <Group title="Goals">
+        <Row icon="edit" label="Your name">
+          <input className="srow-input" type="text" defaultValue={settings.name} key={settings.name} placeholder="Optional" maxLength={40} aria-label="Your name"
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== settings.name) { setSetting('name', v); toast('Saved'); } }} />
+        </Row>
+        <Row icon="book" label="Books a year" hint="Books only">
+          <Stepper value={settings.goalBooksYear} onSave={(v) => setSetting('goalBooksYear', v)} min={1} max={999} label="Books a year" />
+        </Row>
+        <Row icon="clock" label="Daily reading" hint="Everything counts">
+          <Stepper value={settings.goalMinutesDay} onSave={(v) => setSetting('goalMinutesDay', v)} min={5} max={720} step={5} unit="min" label="Minutes a day" />
+        </Row>
+      </Group>
 
-      <section className="card">
-        <button className="set-row" style={{ width: '100%', textAlign: 'left', border: 0 }} onClick={() => go('reminders')}>
-          <div>
-            <b><Icon name="bell" size={16} /> Reminders</b>
-            <small>{enabled.length ? enabled.map((r) => `${daysLabel(r.days)} ${fmtTime(r.time)}`).slice(0, 2).join(' · ') + (enabled.length > 2 ? ` +${enabled.length - 2}` : '') : 'None set'}</small>
-          </div>
-          <Icon name="chevron" size={18} />
+      <Group title="Reading">
+        <Row icon="bell" label="Reminders" hint={remSummary} onClick={() => go('reminders')} chevron />
+        <Row icon="page" label="Page read after">
+          <Stepper value={settings.minPageSeconds} onSave={(v) => setSetting('minPageSeconds', v)} min={1} max={120} unit="sec" label="Seconds before a page counts" />
+        </Row>
+        <Row icon="timer" label="Pause when idle">
+          <Stepper value={settings.idleMinutes} onSave={(v) => setSetting('idleMinutes', v)} min={1} max={60} unit="min" label="Idle minutes before the timer pauses" />
+        </Row>
+        <Row icon="news" label="News stays new">
+          <Stepper value={settings.newsOlderDays} onSave={(v) => setSetting('newsOlderDays', v)} min={1} max={365} unit={settings.newsOlderDays === 1 ? 'day' : 'days'} label="Days before an issue moves to Older" />
+        </Row>
+        <button type="button" className="srow-more" onClick={() => setInfo(!info)} aria-expanded={info}>
+          How time is counted <Icon name="down" size={15} style={{ transform: info ? 'rotate(180deg)' : '' }} />
         </button>
-      </section>
-
-      <section className="card">
-        <h3 className="card-title"><Icon name="clock" size={18} /> Tracking</h3>
-        <div className="set-row"><div><b>Count a page as read after</b><small>Seconds spent on the page</small></div>{num('minPageSeconds')}</div>
-        <div className="set-row"><div><b>Pause the timer after</b><small>Minutes with no scrolling, tapping or mouse movement</small></div>{num('idleMinutes')}</div>
-        <div className="set-row"><div><b>Newsstand: “recent” means</b><small>Days before an issue moves to Older</small></div>{num('newsOlderDays')}</div>
-        <p className="muted small" style={{ margin: '10px 0 0' }}>Time only counts while the reader is open and on screen and you've interacted within the pause limit. Visits under 10 seconds are ignored, and re-opening the same item within 5 minutes continues the same session.</p>
-      </section>
-
-      <section className="card">
-        <h3 className="card-title"><Icon name="download" size={18} /> Backup</h3>
-        <p className="muted small" style={{ marginTop: 0 }}>Your PDFs and reading data live only in this browser, on this device. Export a backup now and then, and use it to move to another device.</p>
-        <div className="row gap">
-          <button className="btn grow" onClick={doExport}><Icon name="download" size={18} /> Export</button>
-          <button className="btn grow" onClick={() => fileRef.current.click()}><Icon name="upload" size={18} /> Restore</button>
-        </div>
-        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={doImport} />
-        {storage && (
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            Using {fmtSize(storage.used)}{storage.quota ? ` of ~${fmtSize(storage.quota)}` : ''}.{' '}
-            {storage.persisted ? 'Protected from automatic cleanup.' : (
-              <button className="link" onClick={async () => { const ok = await requestPersistence(); setStorage({ ...storage, persisted: ok }); toast(ok ? 'Storage protected' : 'The browser declined — installing the app usually helps.'); }}>Protect from cleanup</button>
-            )}
-          </p>
+        {info && (
+          <p className="srow-info">Only while a PDF is open on screen and you've interacted in the last {settings.idleMinutes} min. Visits under 10 seconds are skipped; reopening within 5 minutes continues the same session.</p>
         )}
-      </section>
+      </Group>
 
-      <section className="card">
-        <h3 className="card-title"><Icon name="sparkle" size={18} /> Getting started</h3>
-        <div className="row gap">
-          <button className="btn grow" onClick={() => { try { localStorage.removeItem('tour-done'); } catch { /* ignore */ } go('home'); setTimeout(() => window.dispatchEvent(new Event('start-tour')), 300); }}><Icon name="play" size={16} /> Take the tour</button>
-          <button className="btn grow" onClick={() => setSettings({ onboarded: false })}><Icon name="sparkle" size={16} /> Replay setup</button>
-        </div>
-      </section>
+      <Group title="Your data">
+        <Row icon="download" label="Export backup" hint="PDFs, notes and history" onClick={doExport} chevron />
+        <Row icon="upload" label="Restore a backup" onClick={() => fileRef.current.click()} chevron />
+        {!isNative && storage && !storage.persisted && (
+          <Row icon="lock" label="Protect storage" hint="Stop the browser clearing it" onClick={protect} chevron />
+        )}
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={doImport} />
+      </Group>
 
-      <p className="faint small center" style={{ marginTop: 20 }}>Ebla · works offline · your data stays on this device</p>
+      <Group title="Help">
+        <Row icon="play" label="Take the tour" chevron onClick={() => { try { localStorage.removeItem('tour-done'); } catch { /* ignore */ } go('home'); setTimeout(() => window.dispatchEvent(new Event('start-tour')), 300); }} />
+        <Row icon="sparkle" label="Replay setup" chevron onClick={() => setSettings({ onboarded: false })} />
+      </Group>
+
+      <p className="faint small center settings-foot">
+        Ebla · offline · stays on this device{storage?.used ? ` · ${fmtSize(storage.used)} used` : ''}
+      </p>
     </div>
   );
 }
 
-export function ThemePicker() {
+function Group({ title, children }) {
+  return (
+    <section className="sgroup">
+      <h3 className="group-title">{title}</h3>
+      <div className="sgroup-card">{children}</div>
+    </section>
+  );
+}
+
+function Row({ icon, label, hint, onClick, chevron, children }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag className={'srow' + (onClick ? ' tap' : '')} onClick={onClick} type={onClick ? 'button' : undefined}>
+      <span className="srow-ico"><Icon name={icon} size={18} /></span>
+      <span className="srow-text"><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      {children}
+      {chevron && <Icon name="chevron" size={18} className="srow-chev" />}
+    </Tag>
+  );
+}
+
+/** − value + ; hold a button to keep counting. Saves once you stop. */
+function Stepper({ value, onSave, min = 1, max = 999, step = 1, unit, label }) {
+  const [v, setV] = useState(value);
+  const [text, setText] = useState(null); // while typing
+  const hold = useRef(0);
+  const vRef = useRef(v); vRef.current = v;
+  const pending = useRef(null);
+  useEffect(() => { setV(value); }, [value]);
+  useEffect(() => {
+    if (v === value) return;
+    pending.current = v;
+    const t = setTimeout(() => { pending.current = null; onSave(v); }, 450);
+    return () => clearTimeout(t);
+  }, [v]); // eslint-disable-line
+  // leaving the page right after a change still saves it
+  useEffect(() => () => { clearTimeout(hold.current); if (pending.current !== null) onSave(pending.current); }, []); // eslint-disable-line
+
+  const clamp = (n) => Math.min(max, Math.max(min, n));
+  const bump = (d) => setV((x) => clamp((d > 0 ? Math.floor(x / step) + 1 : Math.ceil(x / step) - 1) * step));
+  const start = (d) => {
+    bump(d);
+    let delay = 350;
+    const rep = () => {
+      bump(d);
+      if (d > 0 ? vRef.current >= max : vRef.current <= min) return;
+      delay = Math.max(40, delay * 0.72);
+      hold.current = setTimeout(rep, delay);
+    };
+    hold.current = setTimeout(rep, delay);
+  };
+  const stop = () => clearTimeout(hold.current);
+  const commitText = () => {
+    if (text === null) return;
+    const n = Number(text);
+    if (text.trim() && Number.isFinite(n)) setV(clamp(Math.round(n)));
+    setText(null);
+  };
+  const btn = (d) => (
+    <button type="button" aria-label={(d > 0 ? 'More' : 'Less') + (label ? ` — ${label}` : '')} disabled={d > 0 ? v >= max : v <= min}
+      onPointerDown={(e) => { e.preventDefault(); start(d); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bump(d); } }}
+      onContextMenu={(e) => e.preventDefault()}>
+      <Icon name={d > 0 ? 'plus' : 'minus'} size={16} stroke={2.4} />
+    </button>
+  );
+  return (
+    <div className="num-stepper">
+      {btn(-1)}
+      <label className="num-stepper-val">
+        <input type="text" inputMode="numeric" aria-label={label} value={text ?? String(v)} style={{ width: `${Math.max(2, String(text ?? v).length) + 0.4}ch` }}
+          onFocus={(e) => { setText(String(v)); e.target.select(); }}
+          onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+          onBlur={commitText} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        {unit && <small>{unit}</small>}
+      </label>
+      {btn(1)}
+    </div>
+  );
+}
+
+export function ThemePicker({ compact = false }) {
   const [theme, setTheme] = useState(loadTheme);
   const updateTheme = (p) => { const t = { ...theme, ...p }; setTheme(t); saveTheme(t); };
   const dark = theme.mode === 'dark' || (theme.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   return (
     <>
-      <div className="theme-grid">
+      <div className={'theme-grid' + (compact ? ' compact' : '')}>
         {THEMES.map((t) => {
           const pal = dark ? t.dark : t.light;
           const acc = pal[2] || theme.monoAccent;
@@ -130,7 +210,7 @@ export function ThemePicker() {
                 <u /><s /><i style={{ background: acc }} />
               </div>
               <b>{t.label}</b>
-              <small>{t.desc}</small>
+              {!compact && <small>{t.desc}</small>}
             </button>
           );
         })}

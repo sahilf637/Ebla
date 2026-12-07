@@ -94,7 +94,7 @@ export default function Home({ onAdd }) {
         <div className="today-strip">
           <button className="today-cell" onClick={() => go('stats')}>
             <Ring value={todayMin} max={settings.goalMinutesDay} size={40} stroke={5}><span /></Ring>
-            <div><b>{todayMin}<small> / {settings.goalMinutesDay} min</small></b><small>Today's goal</small></div>
+            <div><b>{todayMin}<small className="u"> min</small></b><small>of {settings.goalMinutesDay} today</small></div>
           </button>
           <div className="today-cell"><span className="ico"><Icon name="paper" size={17} /></span><div><b>{s.todayPages}</b><small>pages today</small></div></div>
           <div className="today-cell"><span className="ico"><Icon name="flame" size={17} /></span><div><b>{s.streak}</b><small>day streak</small></div></div>

@@ -1,4 +1,4 @@
-import { setSystemBars } from './native';
+import { setSystemBars, rememberBackground } from './native';
 // App themes. Each theme has a light and a dark palette (defined in styles.css under
 // [data-theme][data-mode]). The choice is kept in localStorage so it applies before first paint.
 
@@ -54,6 +54,18 @@ export function applyTheme(t = loadTheme()) {
   setSystemBars(mode);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#111');
+  rememberBackground(bg);
+  try { localStorage.setItem('bookshelf-bg', bg); } catch { /* ignore */ }
+}
+
+/** Resolves when the current mode's shelf artwork is decoded (so shelves don't pop in after launch). */
+export function preloadArt(t = loadTheme()) {
+  const mode = resolvedMode(t);
+  return Promise.all([...ART_NAMES.map((n) => artUrl(`${n}-${mode}`)), PIN_URL, NOOK_URL].filter(Boolean).map((src) => {
+    const img = new Image();
+    img.src = src;
+    return img.decode().catch(() => {});
+  }));
 }
 
 export function saveTheme(t) {

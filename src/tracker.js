@@ -5,7 +5,7 @@ import { bucketKey } from './stats';
 const SAVE_EVERY_MS = 10000;
 const MIN_SESSION_MS = 10000; // shorter visits aren't stored as a session
 const RESUME_WITHIN_MS = 5 * 60000; // reopening the same item within 5 min continues the same sitting
-export const DEFAULT_IDLE_MIN = 3;
+export const DEFAULT_IDLE_MIN = 5;
 
 /**
  * Tracks an open reading session: active time per page and per clock hour, saved to IndexedDB.

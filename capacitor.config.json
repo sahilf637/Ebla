@@ -2,13 +2,22 @@
   "appId": "app.ebla.reader",
   "appName": "Ebla",
   "webDir": "dist",
-  "android": {
-    "backgroundColor": "#131a14"
-  },
   "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 260,
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    },
     "LocalNotifications": {
       "smallIcon": "ic_stat_book",
       "iconColor": "#4f8a3c"
     }
+  },
+  "android": {
+    "webContentsDebuggingEnabled": false
   }
 }

@@ -11,7 +11,7 @@ function useWidth() {
   return [ref, w];
 }
 
-const niceMax = (v) => {
+export const niceMax = (v) => {
   if (v <= 0) return 4;
   const p = 10 ** Math.floor(Math.log10(v));
   const n = [1, 2, 2.5, 5, 10].find((m) => m * p >= v);
@@ -19,16 +19,17 @@ const niceMax = (v) => {
 };
 
 /** Single-series bar chart with per-bar hover/tap tooltip. points: [{key, full, value}] */
-export function BarChart({ points, height = 170, unit = '', format = (v) => v }) {
+export function BarChart({ points, height = 170, unit = '', format = (v) => v, nice = niceMax }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
-  const padL = 30, padB = 22, padT = 8;
-  const max = niceMax(Math.max(...points.map((p) => p.value)));
+  const max = nice(Math.max(...points.map((p) => p.value)));
+  const ticks = [0, max / 2, max];
+  // room for the longest y-axis label (11px text ≈ 6.3px a character)
+  const padL = Math.max(22, Math.ceil(Math.max(...ticks.map((t) => String(format(t)).length)) * 6.3) + 8), padB = 22, padT = 8;
   const innerW = Math.max(0, width - padL), innerH = height - padB - padT;
   const step = innerW / points.length;
   const barW = Math.max(2, Math.min(28, step * 0.62));
   const y = (v) => padT + innerH - (v / max) * innerH;
-  const ticks = [0, max / 2, max];
 
   return (
     <div className="chart" ref={ref} onMouseLeave={() => setHover(null)}>
@@ -128,7 +129,7 @@ export function Ring({ value, max, size = 56, stroke = 6, children }) {
   const pct = max ? Math.min(1, value / max) : 0;
   return (
     <div className="ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" strokeWidth={stroke} fill="none" />
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-fg" strokeWidth={stroke} fill="none" style={{ '--c': c }}
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />

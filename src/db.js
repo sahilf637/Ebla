@@ -115,7 +115,7 @@ export async function deleteBook(id) {
 export const progressOf = (b) => (b.totalPages ? Math.min(1, (b.currentPage || 0) / b.totalPages) : 0);
 
 // ---- settings ----
-export const DEFAULT_SETTINGS = { goalBooksYear: 12, goalMinutesDay: 20, minPageSeconds: 5, idleMinutes: 3, name: '', newsOlderDays: 7, onboarded: false };
+export const DEFAULT_SETTINGS = { goalBooksYear: 12, goalMinutesDay: 20, minPageSeconds: 5, idleMinutes: 5, name: '', newsOlderDays: 7, onboarded: false };
 export async function getSettings() {
   const rows = await getAll('settings');
   return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };

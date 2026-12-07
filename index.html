@@ -7,6 +7,10 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <title>Ebla</title>
+    <script>
+      // paint the theme's page colour before the app's CSS arrives (no white flash on launch)
+      try { var bg = localStorage.getItem('bookshelf-bg'); if (bg) document.documentElement.style.background = bg; } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

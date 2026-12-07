@@ -6,10 +6,14 @@ import { VitePWA } from 'vite-plugin-pwa';
 // there (the app files ship inside the APK, and native plugins handle reminders).
 export default defineConfig(({ mode }) => ({
   base: './',
+  worker: { format: 'es' }, // pdf.js's worker is an ES module
   plugins: [
     react(),
     VitePWA({
-      disable: mode === 'android',
+      // Android: the files ship inside the APK. A self-destroying worker replaces the one older
+      // builds installed, clears its caches and unregisters, so updates are never served stale.
+      selfDestroying: mode === 'android',
+      injectRegister: mode === 'android' ? false : 'auto',
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'sw-notify.js'],
       manifest: {
