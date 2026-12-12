@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { Icon } from './ui';
+import { Icon, useBackLayer } from './ui';
 
 const STEPS = [
   { at: 'home-main', title: 'Your reading lives here', text: 'Open anything and Ebla tracks time and pages by itself — no buttons to press. In the reader, tap the little clock to set a reading timer.' },
@@ -49,11 +49,11 @@ export default function Tour() {
   }, [i, measure, steps]);
 
   const end = () => { setI(null); try { localStorage.setItem('tour-done', '1'); } catch { /* ignore */ } };
+  useBackLayer(i !== null, end);
   useEffect(() => {
     if (i === null) return;
     const k = (e) => {
-      if (e.key === 'Escape') end();
-      else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); i < steps.length - 1 ? setI(i + 1) : end(); }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); i < steps.length - 1 ? setI(i + 1) : end(); }
       else if (e.key === 'ArrowLeft' && i > 0) setI(i - 1);
     };
     addEventListener('keydown', k);

@@ -38,7 +38,7 @@ export function NoteSheet({ note, onClose, totalPages }) {
           {note.quote && <blockquote className="quote" style={note.type === 'highlight' ? { '--hl': hlColor(note.color).dot } : undefined}>{note.quote}</blockquote>}
           <label>Note<textarea autoFocus rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your thoughts…" /></label>
           <div className="row gap">
-            {note.id && <button type="button" className="btn ghost danger" onClick={async () => { await del('notes', note.id); toast(note.type === 'highlight' ? 'Highlight removed' : 'Note deleted'); onClose(); }} aria-label={note.type === 'highlight' ? 'Remove highlight' : 'Delete note'}><Icon name="trash" size={18} /></button>}
+            {note.id && <button type="button" className="btn ghost danger" onClick={async () => { await del('notes', note.id); onClose(); toast(note.type === 'highlight' ? 'Highlight removed' : 'Note deleted', { label: 'Undo', run: () => put('notes', note) }); }} aria-label={note.type === 'highlight' ? 'Remove highlight' : 'Delete note'}><Icon name="trash" size={18} /></button>}
             <button className="btn primary grow">Save note</button>
           </div>
         </form>
@@ -58,7 +58,10 @@ export function NoteCard({ note, book, onOpen, onEdit }) {
         </button>
         <span className="muted small">{fmtDate(note.createdAt)}</span>
         {onEdit && <button className="icon-btn sm" onClick={onEdit} aria-label={kind === 'highlight' ? 'Highlight note' : 'Edit note'}><Icon name="edit" size={16} /></button>}
-        {kind === 'word' && <button className="icon-btn sm" onClick={() => del('notes', note.id)} aria-label="Remove word"><Icon name="close" size={16} /></button>}
+        {kind !== 'note' && <button className="icon-btn sm" onClick={async () => {
+          await del('notes', note.id);
+          toast(kind === 'word' ? 'Word removed' : 'Highlight removed', { label: 'Undo', run: () => put('notes', note) });
+        }} aria-label={kind === 'word' ? 'Remove word' : 'Remove highlight'}><Icon name="trash" size={16} /></button>}
       </header>
       {kind === 'word' ? (
         <div className="word-entry">
@@ -83,7 +86,7 @@ export function BookmarkRow({ bm, onOpen, book }) {
         {bm.label && <span className="muted clamp1">{bm.label}</span>}
       </button>
       <span className="muted small">{fmtDate(bm.createdAt)}</span>
-      <button className="icon-btn sm" onClick={() => del('bookmarks', bm.id)} aria-label="Remove bookmark"><Icon name="close" size={16} /></button>
+      <button className="icon-btn sm" onClick={async () => { await del('bookmarks', bm.id); toast(`Bookmark removed · p. ${bm.page}`, { label: 'Undo', run: () => put('bookmarks', bm) }); }} aria-label="Remove bookmark"><Icon name="close" size={16} /></button>
     </div>
   );
 }

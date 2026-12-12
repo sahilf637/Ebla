@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PdfPage } from './PdfPage';
 import { bookBitmap } from './FlipBook';
-import { Icon, toast } from './ui';
+import { Icon, toast, useBackLayer } from './ui';
 import { attachZoom, settle, announceSettle, keepInset } from '../zoom';
 import { tapHighlight } from '../highlights';
 import { smartZoom, stepColumn } from '../columns';
@@ -28,6 +28,7 @@ export function ColumnPill({ onStep, onClose }) {
 export function ZoomView({ doc, base, total, init, onPage, onClose }) {
   const scRef = useRef(), contentRef = useRef();
   const [n, setN] = useState(init.n);
+  useBackLayer(true, onClose);
   const [psize, setPsize] = useState(base);
   const [fit, setFit] = useState(null);
   const [z, setZ] = useState(null);
@@ -142,8 +143,7 @@ export function ZoomView({ doc, base, total, init, onPage, onClose }) {
   useEffect(() => {
     const k = (e) => {
       if (e.target?.closest?.('input, textarea')) return;
-      if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); }
-      else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.stopImmediatePropagation(); goPage(1); }
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.stopImmediatePropagation(); goPage(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.stopImmediatePropagation(); goPage(-1); }
     };
     window.addEventListener('keydown', k, true);

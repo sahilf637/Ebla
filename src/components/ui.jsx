@@ -1,24 +1,62 @@
-import { useEffect, useState } from 'react';
+import { Component, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { kindOf } from '../db';
 
 // ---- tiny hash router: #/view/id?query ----
+const parseHash = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'home').split('/').map(decodeURIComponent);
+const scrolls = new Map(); // where each screen was scrolled to, for coming back to it
+let returning = false;
 export function useRoute() {
-  const parse = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'home').split('/').map(decodeURIComponent);
-  const [route, setRoute] = useState(parse);
+  const [route, setRoute] = useState(parseHash);
+  const from = useRef(location.hash);
   useEffect(() => {
-    const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    const on = () => {
+      scrolls.set(from.current, window.scrollY);
+      from.current = location.hash;
+      setRoute(parseHash());
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  // scroll once the new screen is in place (scrolling earlier jolts the old one for a frame);
+  // going back returns to where you were
+  useLayoutEffect(() => {
+    const y = returning ? scrolls.get(location.hash) || 0 : 0;
+    returning = false;
+    window.scrollTo(0, y);
+    if (y) requestAnimationFrame(() => window.scrollTo(0, y)); // content that arrives a frame later
+  }, [route.join('/')]); // eslint-disable-line
   return route;
 }
+export const currentRoute = parseHash;
 export const hashParam = (name) => new URLSearchParams(location.hash.split('?')[1] || '').get(name);
 let depth = 0; // in-app navigations we can safely go back through
 export const go = (path) => { depth++; location.hash = '#/' + path; };
 export const back = (fallback = 'home') => {
+  returning = true;
   if (depth > 0) { depth--; history.back(); }
   else location.replace('#/' + fallback);
 };
+
+// ---- back button (Android) and Escape: the newest open layer closes first ----
+const layers = [];
+/** While `active`, the back button / Escape calls `onBack` instead of leaving the screen. */
+export function useBackLayer(active, onBack) {
+  const fn = useRef(onBack);
+  fn.current = onBack;
+  useEffect(() => {
+    if (!active) return;
+    const layer = () => fn.current();
+    layers.push(layer);
+    return () => { const i = layers.lastIndexOf(layer); if (i >= 0) layers.splice(i, 1); };
+  }, [active]);
+}
+/** Close the newest open layer; false when there's none. */
+export function closeTopLayer() {
+  const top = layers[layers.length - 1];
+  if (!top) return false;
+  top();
+  return true;
+}
 
 // ---- icons (24px stroke) ----
 const paths = {
@@ -87,7 +125,7 @@ export function Cover({ book, width = 96, progress = false, onClick, className =
         ? <img src={book.cover} alt="" loading="lazy" draggable="false" />
         : (
           <div className="cover-gen" style={{ background: `linear-gradient(160deg, ${color}, color-mix(in oklab, ${color} 70%, black))` }}>
-            <span className="cover-title">{book.title}</span>
+            <span className="cover-title" style={titleFit(book.title, width)}>{book.title}</span>
             {book.author && <span className="cover-author">{book.author}</span>}
           </div>
         )}
@@ -98,6 +136,13 @@ export function Cover({ book, width = 96, progress = false, onClick, className =
     </Tag>
   );
 }
+
+// a long word ("Meditations") gets a smaller size instead of breaking mid-word on a narrow cover
+const titleFit = (title, width) => {
+  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  const fit = (width * 0.75) / (longest * 0.6);
+  return fit < 13 ? { fontSize: Math.max(9.5, Math.floor(fit * 2) / 2) + 'px' } : undefined;
+};
 
 export function KindDot({ kind }) {
   return <span className="kind-dot" style={{ background: kindOf(kind).color }} />;
@@ -117,20 +162,25 @@ export function Switch({ checked, onChange, label }) {
 }
 
 // ---- bottom sheet / modal ----
+/** Slides up when opened and back down when closed (its last content stays while it leaves). */
 export function Sheet({ open, onClose, title, children }) {
+  const [shown, setShown] = useState(open);
+  const last = useRef({ title, children });
+  if (open) last.current = { title, children };
   useEffect(() => {
-    if (!open) return;
-    const k = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
-  if (!open) return null;
+    if (open) { setShown(true); return; }
+    const t = setTimeout(() => setShown(false), 200);
+    return () => clearTimeout(t);
+  }, [open]);
+  useBackLayer(open, onClose);
+  if (!open && !shown) return null;
+  const c = open ? { title, children } : last.current;
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+    <div className={'sheet-backdrop' + (open ? '' : ' closing')} onClick={open ? onClose : undefined}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={c.title} inert={!open}>
         <div className="sheet-handle" />
-        {title && <h2 className="sheet-title">{title}</h2>}
-        {children}
+        {c.title && <h2 className="sheet-title">{c.title}</h2>}
+        {c.children}
       </div>
     </div>
   );
@@ -138,15 +188,49 @@ export function Sheet({ open, onClose, title, children }) {
 
 // ---- toast ----
 let toastFn = null;
-export const toast = (msg) => toastFn?.(msg);
+/** A short message; `action` adds a button to it, e.g. { label: 'Undo', run }. */
+export const toast = (msg, action) => toastFn?.(msg, action);
 export function Toaster() {
-  const [msg, setMsg] = useState(null);
+  const [t, setT] = useState(null); // { msg, action, id }
   useEffect(() => {
-    let t;
-    toastFn = (m) => { setMsg(m); clearTimeout(t); t = setTimeout(() => setMsg(null), 3200); };
-    return () => { toastFn = null; };
+    let timer;
+    toastFn = (msg, action) => {
+      setT({ msg, action, id: Date.now() });
+      clearTimeout(timer);
+      timer = setTimeout(() => setT(null), action ? 5000 : 3200);
+    };
+    return () => { toastFn = null; clearTimeout(timer); };
   }, []);
-  return msg ? <div className="toast" role="status">{msg}</div> : null;
+  if (!t) return null;
+  return (
+    <div className={'toast' + (t.action ? ' has-action' : '')} role="status" key={t.id}>
+      <span>{t.msg}</span>
+      {t.action && <button type="button" onClick={() => { setT(null); t.action.run(); }}>{t.action.label}</button>}
+    </div>
+  );
+}
+
+// ---- a screen that crashes shows a way out instead of a blank page ----
+export class ErrorBoundary extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error, info) { console.error('screen crashed', error, info?.componentStack); }
+  componentDidUpdate(prev) { if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null }); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="crash">
+        <span className="menu-ico"><Icon name="close" /></span>
+        <h2>Something went wrong here</h2>
+        <p className="muted">Your books and reading data are safe. Try again, or go back home.</p>
+        <div className="row gap">
+          <button className="btn" onClick={() => { this.setState({ error: null }); location.replace('#/home'); }}>Home</button>
+          <button className="btn primary" onClick={() => location.reload()}>Reload</button>
+        </div>
+        <small className="faint">{String(this.state.error?.message || this.state.error).slice(0, 160)}</small>
+      </div>
+    );
+  }
 }
 
 export const fmtDate = (t, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => (t ? new Date(t).toLocaleDateString(undefined, opts) : '—');

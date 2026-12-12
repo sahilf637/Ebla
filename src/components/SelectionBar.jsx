@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { put, del, uid, getAll } from '../db';
-import { HL_COLORS, addHighlight } from '../highlights';
+import { useContext, useEffect, useState } from 'react';
+import { put, uid, getAll } from '../db';
+import { HL_COLORS, HighlightsContext, addHighlight, highlightsUnder, removeHighlights } from '../highlights';
 import { define, wiktionary, wikipedia, preloadDictionary } from '../dictionary';
-import { Icon, Sheet, toast } from './ui';
+import { Icon, Sheet, toast, useBackLayer } from './ui';
 
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); }
@@ -31,8 +31,11 @@ export function SelectionBar({ sel, bookId, onNote, onDefine }) {
     return () => { alive = false; };
   }, [sel?.text, sel?.single]);
 
-  if (!sel) return null;
   const done = () => document.getSelection()?.removeAllRanges();
+  useBackLayer(!!sel, done);
+  const onPage = useContext(HighlightsContext).get(sel?.page);
+  if (!sel) return null;
+  const under = highlightsUnder(sel, onPage);
   const first = peek?.groups[0];
   return (
     <div className="sel-wrap" onMouseDown={(e) => e.preventDefault()}>
@@ -43,11 +46,12 @@ export function SelectionBar({ sel, bookId, onNote, onDefine }) {
         </button>
       )}
       <div className="sel-bar" role="toolbar" aria-label="Selected text">
-        <Dots onPick={async (color) => { await addHighlight(bookId, sel, color); done(); }} />
+        <Dots current={under.length === 1 ? under[0].color : null} onPick={async (color) => { await addHighlight(bookId, sel, color, onPage); done(); }} />
         <span className="sel-sep" />
         <button type="button" onClick={() => { onNote(sel); done(); }}><Icon name="pen" size={17} /><span>Note</span></button>
         <button type="button" onClick={() => { onDefine(sel); done(); }}><Icon name="search" size={17} /><span>Define</span></button>
         <button type="button" onClick={() => { copy(sel.text); done(); }} aria-label="Copy"><Icon name="copy" size={17} /></button>
+        {under.length > 0 && <button type="button" onClick={() => { removeHighlights(under); done(); }} aria-label={under.length > 1 ? 'Remove highlights' : 'Remove highlight'}><Icon name="trash" size={17} /></button>}
       </div>
     </div>
   );
@@ -55,12 +59,7 @@ export function SelectionBar({ sel, bookId, onNote, onDefine }) {
 
 /** Tapping a highlight: recolour, add a note, copy or remove it. */
 export function HighlightMenu({ hl, onClose, onNote }) {
-  useEffect(() => {
-    if (!hl) return;
-    const k = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [hl, onClose]);
+  useBackLayer(!!hl, onClose);
   if (!hl) return null;
   return (
     <>
@@ -72,7 +71,7 @@ export function HighlightMenu({ hl, onClose, onNote }) {
           <span className="sel-sep" />
           <button type="button" onClick={() => { onNote(hl); onClose(); }}><Icon name="pen" size={17} /><span>{hl.text ? 'Edit' : 'Note'}</span></button>
           <button type="button" onClick={() => { copy(hl.quote); onClose(); }} aria-label="Copy"><Icon name="copy" size={17} /></button>
-          <button type="button" onClick={async () => { await del('notes', hl.id); onClose(); toast('Highlight removed'); }} aria-label="Remove highlight"><Icon name="trash" size={17} /></button>
+          <button type="button" className="sel-del" onClick={() => { onClose(); removeHighlights([hl]); }} aria-label="Remove highlight"><Icon name="trash" size={17} /><span>Remove</span></button>
         </div>
       </div>
     </>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch splash icon (288dp, Android 12 splash size). index.html draws the same picture for the hand-over. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <path android:fillColor="#131A14" android:pathData="M88,144 a56,56 0 1 0 112,0 a56,56 0 1 0 -112,0 z"/>
+    <group android:translateX="94.40" android:translateY="94.40" android:scaleX="1.55" android:scaleY="1.55">
+        <path android:fillColor="#DCF25A" android:pathData="M16.5,15 h4.0 a2.5,2.5 0 0 1 2.5,2.5 v28.0 a2.5,2.5 0 0 1 -2.5,2.5 h-4.0 a2.5,2.5 0 0 1 -2.5,-2.5 v-28.0 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
+        <path android:fillColor="#F3F7EC" android:pathData="M27.5,11 h4.0 a2.5,2.5 0 0 1 2.5,2.5 v32.0 a2.5,2.5 0 0 1 -2.5,2.5 h-4.0 a2.5,2.5 0 0 1 -2.5,-2.5 v-32.0 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
+        <group android:rotation="-12" android:pivotX="40" android:pivotY="48"><path android:fillColor="#DCF25A" android:pathData="M38.5,17 h3.0 a2.5,2.5 0 0 1 2.5,2.5 v26.0 a2.5,2.5 0 0 1 -2.5,2.5 h-3.0 a2.5,2.5 0 0 1 -2.5,-2.5 v-26.0 a2.5,2.5 0 0 1 2.5,-2.5 z"/></group>
+        <path android:fillColor="#8FA88C" android:pathData="M12.5,48 h39.0 a2.5,2.5 0 0 1 2.5,2.5 v0.0 a2.5,2.5 0 0 1 -2.5,2.5 h-39.0 a2.5,2.5 0 0 1 -2.5,-2.5 v-0.0 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
+    </group>
+</vector>

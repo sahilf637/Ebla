@@ -78,9 +78,9 @@ export async function put(store, value, silent = false) {
   if (!silent) emitChange();
   return value;
 }
-export async function del(store, key) {
+export async function del(store, key, silent = false) {
   await (await dbp).delete(store, key);
-  emitChange();
+  if (!silent) emitChange();
 }
 
 // ---- books ----

@@ -55,6 +55,7 @@ export function applyTheme(t = loadTheme()) {
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#111');
   rememberBackground(bg);
+  if (bg) root.style.setProperty('--boot', bg); // the loading screen (index.html)
   try { localStorage.setItem('bookshelf-bg', bg); } catch { /* ignore */ }
 }
 

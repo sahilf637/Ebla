@@ -3,7 +3,7 @@ import { get, getByBook, put, del, uid, useDB, updateBook } from '../db';
 import { openPdf } from '../pdf';
 import { useReadingTracker } from '../tracker';
 import { showNotification } from '../reminders';
-import { Icon, Sheet, Switch, back, hashParam, toast } from './ui';
+import { Icon, Sheet, Switch, back, hashParam, toast, useBackLayer } from './ui';
 import { NoteSheet, NoteCard, BookmarkRow } from './Notes';
 import { FlipBook } from './FlipBook';
 import { PdfPage } from './PdfPage';
@@ -330,7 +330,6 @@ export default function Reader({ bookId }) {
       else if (e.key === '-' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); stepZoom(-1); }
       else if (e.key === '0' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setZoom(1); }
       else if (e.key === 'b' && !e.ctrlKey) toggleBookmark();
-      else if (e.key === 'Escape') back('book/' + bookId);
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -406,6 +405,8 @@ export default function Reader({ bookId }) {
     document.addEventListener('focusout', off);
     return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off); setCustomTextMenu(false); };
   }, []);
+
+  useBackLayer(goto !== null, () => setGoto(null));
 
   // tapping a highlight opens its menu
   useEffect(() => {

@@ -72,12 +72,36 @@ export function rememberBackground(color) {
   import('@capacitor/preferences').then(({ Preferences }) => Preferences.set({ key: 'ebla-bg', value: color })).catch(() => {});
 }
 
-/** Fade out the launch splash once the first real screen is on display. */
+/**
+ * Android's launch splash: index.html shows the same picture underneath, so it can go as soon as
+ * the page has painted; the in-app loading screen then stays until the first screen is drawn.
+ */
 let splashGone = false;
 export function hideSplash() {
   if (!isNative || splashGone) return;
   splashGone = true;
-  import('@capacitor/splash-screen').then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 260 })).catch(() => {});
+  import('@capacitor/splash-screen').then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 180 })).catch(() => {});
+}
+
+/** Fade the in-app loading screen away (once). */
+export function hideBootScreen() {
+  hideSplash();
+  const el = document.getElementById('boot');
+  if (!el || el.classList.contains('out')) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 400);
+}
+
+/** Android back button / gesture. Registering a handler replaces the default "close the app". */
+export async function onBackButton(handler) {
+  if (!isNative) return () => {};
+  const { App } = await import('@capacitor/app');
+  const sub = await App.addListener('backButton', handler);
+  return () => sub.remove();
+}
+/** Send the app to the background, like Android does for back on a home screen (it stays where you left it). */
+export function minimizeApp() {
+  if (isNative) import('@capacitor/app').then(({ App }) => App.minimizeApp()).catch(() => {});
 }
 
 // ---------- notification permission ----------

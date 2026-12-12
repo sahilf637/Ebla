@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext } from 'react';
-import { put, uid } from './db';
+import { put, del, uid } from './db';
+import { toast } from './components/ui';
 
 /*
  * Highlights live in the notes store ({ type: 'highlight', color, rects, quote, text? }), so backups,
@@ -70,10 +71,34 @@ export function readSelection() {
   return { page: Number(pageEl.dataset.page), text, rects, line, single: !/\s/.test(text) && text.length < 40 };
 }
 
-export async function addHighlight(bookId, s, color = 'yellow') {
-  const h = { id: uid(), type: 'highlight', bookId, page: s.page, color, rects: s.rects, quote: s.text, text: '', createdAt: Date.now(), updatedAt: Date.now() };
+// how much two [x, y, w, h] boxes overlap, as a share of the smaller one
+const overlap = (a, b) => {
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 0 && h > 0 ? (w * h) / Math.min(a[2] * a[3], b[2] * b[3]) : 0;
+};
+/** Highlights (from `list`) that the selection touches. */
+export const highlightsUnder = (s, list = []) => list.filter((h) => h.page === s.page && h.rects.some((r) => s.rects.some((q) => overlap(r, q) > 0.3)));
+/** …and the ones it covers completely (a new highlight over them replaces them). */
+const coveredBy = (s, list) => highlightsUnder(s, list).filter((h) => h.rects.every((r) => s.rects.some((q) => overlap(r, q) > 0.8)));
+
+export async function addHighlight(bookId, s, color = 'yellow', existing = []) {
+  const covered = coveredBy(s, existing);
+  // a note on a highlight you're re-doing carries over
+  const text = covered.map((h) => h.text).filter(Boolean).join('\n\n');
+  for (const h of covered) await del('notes', h.id, true);
+  const h = { id: uid(), type: 'highlight', bookId, page: s.page, color, rects: s.rects, quote: s.text, text, createdAt: Date.now(), updatedAt: Date.now() };
   await put('notes', h);
   return h;
+}
+
+/** Delete highlights, with an Undo button on the confirmation. */
+export async function removeHighlights(list) {
+  if (!list.length) return;
+  for (const h of list) await del('notes', h.id);
+  toast(list.length > 1 ? `${list.length} highlights removed` : 'Highlight removed', {
+    label: 'Undo', run: async () => { for (const h of list) await put('notes', h); },
+  });
 }
 
 /** The highlight under a screen point, if any (they sit under the text layer, so look through it). */

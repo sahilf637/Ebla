@@ -4,7 +4,7 @@ import { newReminder, fmtTime, daysLabel, notifyPermission, getPermission, askPe
 import { ClockPicker, DayPicker } from './TimePickers';
 import { ThemePicker } from './Settings';
 import { Ring } from './charts';
-import { Icon, Switch, toast } from './ui';
+import { Icon, Switch, toast, useBackLayer } from './ui';
 import { NOOK_URL } from '../theme';
 
 const SECTIONS = [
@@ -55,6 +55,7 @@ export default function Onboarding({ onDone }) {
   const id = STEPS[step];
   const go = (d) => { setDir(d); setStep((n) => Math.max(0, Math.min(STEPS.length - 1, n + d))); };
   const sectionIdx = SECTIONS.findIndex((s) => s.id === id);
+  useBackLayer(step > 0, () => go(-1)); // back button: previous step
 
   const pickWhen = (w) => {
     setWhen(w.id);

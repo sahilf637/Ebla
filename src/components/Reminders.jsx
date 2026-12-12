@@ -132,9 +132,17 @@ function ReminderCard({ r, books, onEdit }) {
 }
 
 function ReminderSheet({ reminder, books, onClose, onSaved }) {
-  const [r, setR] = useState(null);
-  useEffect(() => { setR(reminder ? { ...reminder, days: [...reminder.days] } : null); }, [reminder]);
-  if (!r) return <Sheet open={false} onClose={onClose} />;
+  // the form gets its own copy of the reminder each time the sheet opens (keyed), so closing the
+  // sheet never renders the form without a reminder
+  return (
+    <Sheet open={!!reminder} onClose={onClose} title={reminder?._saved ? 'Edit reminder' : 'New reminder'}>
+      {reminder && <ReminderForm key={reminder.id} reminder={reminder} books={books} onClose={onClose} onSaved={onSaved} />}
+    </Sheet>
+  );
+}
+
+function ReminderForm({ reminder, books, onClose, onSaved }) {
+  const [r, setR] = useState(() => ({ ...reminder, days: [...reminder.days] }));
   const candidates = books.filter((b) => b.status === 'reading' || b.status === 'want').sort((a, b) => (b.lastOpenedAt || b.addedAt) - (a.lastOpenedAt || a.addedAt));
   const targetValue = r.target.type === 'item' ? 'item:' + r.target.id : r.target.type === 'kind' ? 'kind:' + r.target.kind : 'any';
 
@@ -150,7 +158,6 @@ function ReminderSheet({ reminder, books, onClose, onSaved }) {
   };
 
   return (
-    <Sheet open onClose={onClose} title={reminder._saved ? 'Edit reminder' : 'New reminder'}>
       <form className="form" onSubmit={save}>
         <ClockPicker value={r.time} onChange={(time) => setR((x) => ({ ...x, time }))} />
         <DayPicker days={r.days} onChange={(days) => setR((x) => ({ ...x, days }))} />
@@ -176,8 +183,11 @@ function ReminderSheet({ reminder, books, onClose, onSaved }) {
           <Switch checked={r.smartSkip} label="Skip if goal met" onChange={(v) => setR({ ...r, smartSkip: v })} />
         </div>
         <button className="btn primary block"><Icon name="check" size={18} /> Save reminder</button>
-        {reminder._saved && <button type="button" className="btn ghost danger" onClick={async () => { await del('reminders', r.id); onClose(); toast('Reminder deleted'); }}><Icon name="trash" size={18} /> Delete</button>}
+        {reminder._saved && <button type="button" className="btn ghost danger" onClick={async () => {
+          const was = reminder;
+          await del('reminders', r.id); onClose();
+          toast('Reminder deleted', { label: 'Undo', run: () => put('reminders', was) });
+        }}><Icon name="trash" size={18} /> Delete</button>}
       </form>
-    </Sheet>
   );
 }
