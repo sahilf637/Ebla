@@ -1,7 +1,40 @@
 # Ebla
 
 A personal reading tracker that can read your own PDFs. It tracks your time and pages
-automatically and shows your reading habits.
+automatically and shows your reading habits. It runs fully offline as an Android app or an
+installable web app, and nothing leaves your device.
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" width="200" alt="Home: continue reading, today's minutes, pages and streak">
+  <img src="docs/screenshots/library.jpg" width="200" alt="Library: a bookcase with Reading, Want to Read and Finished shelves">
+  <img src="docs/screenshots/reader.jpg" width="200" alt="Reader: highlights in three colours and a selected word with its meaning">
+  <img src="docs/screenshots/dictionary.jpg" width="200" alt="Offline dictionary sheet for a selected word">
+</p>
+<p align="center">
+  <img src="docs/screenshots/stats.jpg" width="200" alt="Statistics: yearly goal, daily goal, streaks and weekly reading time">
+  <img src="docs/screenshots/notes.jpg" width="200" alt="Notes: highlights, notes and saved words in one place">
+  <img src="docs/screenshots/papers.jpg" width="200" alt="Papers: research papers pinned to a corkboard with tags">
+  <img src="docs/screenshots/news.jpg" width="200" alt="News: newspaper issues stacked by publication">
+</p>
+<p align="center">
+  <img src="docs/screenshots/home-dark.jpg" width="200" alt="Home in dark mode">
+  <img src="docs/screenshots/library-dark.jpg" width="200" alt="Library in dark mode">
+  <img src="docs/screenshots/reader-dark.jpg" width="200" alt="Reader with highlights, dark app theme">
+  <img src="docs/screenshots/settings.jpg" width="200" alt="Settings: five colour themes, goals and reading options">
+</p>
+
+<sub>Screenshots use demo data: a sample book written for this README and public-domain classics.</sub>
+
+## What it does
+
+- **Reads your PDFs**: scroll or book mode with page-flip, pinch and double-tap zoom that fits a column to the screen.
+- **Tracks reading on its own**: time, pages, sessions, streaks and your best reading hours, with no timers to start.
+- **Highlights and notes**: select text to highlight it in four colours, add a note or copy it. Everything is collected in Notes.
+- **Built-in dictionary**: select a word to see its meaning instantly, even offline (WordNet), with Wiktionary and Wikipedia when online.
+- **Goals and stats**: books per year, minutes per day, weekly and yearly charts, monthly recaps.
+- **Rooms for different reading**: a bookcase for books, a corkboard for research papers and a newsstand for newspapers.
+- **Reminders**: on time on Android, even when the app is closed.
+- **Private**: no account and no server. Back up and restore everything as one file.
 
 ## Run on your PC
 
@@ -22,7 +55,7 @@ Open http://localhost:5173. Use "Install app" in Chrome/Edge to get it as a desk
 
 ## Data
 
-Everything lives in the browser's IndexedDB on that device. Use **More → Export backup**
+Everything lives in IndexedDB on that device. Use **Settings → Your data → Export backup**
 to save a copy or move it to another device.
 
 ## Rooms
@@ -43,7 +76,7 @@ When you upload a PDF, its type is guessed from the file name, date and first pa
 ## How tracking works
 
 - Time counts only while the reader is open, visible, and you've touched or scrolled it in
-  the last 2 minutes.
+  the last 5 minutes (you can change this in Settings).
 - A page counts as read after 5 seconds on it (you can change this in Settings).
 - Sessions under 10 seconds are ignored.
 
